@@ -1183,10 +1183,36 @@ function main() {
   function loadSid() { try { return localStorage.getItem(LS_SID) || ''; } catch (e) { return ''; } }
   function forgetSid() { try { localStorage.removeItem(LS_SID); } catch (e) {} }
   // tunnel ของ HOSxP ไม่ส่ง CORS header ให้หน้าเว็บบน localhost → ผ่าน /proxy ของ serve.py/serve.ps1
+  // เปิดจาก GitHub Pages (https) ไม่มี /proxy → ลองทีละทางแล้วจำทางแรกที่ตอบได้ (ผู้ใช้กำหนด 26/11/2569)
+  // direct = ยิงตรงไป tunnel (ได้ถ้า tunnel เปิด CORS) · local = start.bat ในเครื่องนี้ http://localhost:8805/proxy (?proxy= เปลี่ยนได้)
+  // hosxp = API ในเครื่องของ HOSxP (bms_direct_url) · hosxp.net/phapi เปิด CORS ให้ทุกที่ → ยิงตรงเสมอ
+  const HOSTED = (location.protocol === 'https:' && !/(^|\.)hosxp\.net$/i.test(location.hostname)) || /[?&]hosted=1(&|$)/.test(location.search);   // ?hosted=1 = ทดสอบแบบ GitHub บนเครื่อง
+  const LOCAL_PROXY = (() => {
+    let p = '';
+    try { p = new URLSearchParams(location.search).get('proxy') || ''; if (p) localStorage.setItem('bms3d.proxy', p); else p = localStorage.getItem('bms3d.proxy') || ''; } catch (e) {}
+    return (p || 'http://localhost:8805').replace(/\/+$/, '');
+  })();
+  const NET = { route: '', tunnel: '', direct: '' };
   function proxied(u) {
-    const direct = location.protocol === 'file:' || /(^|\.)hosxp\.net$/i.test(location.hostname);
-    return direct ? u : `${location.origin}/proxy?url=${encodeURIComponent(u)}`;
+    if (location.protocol === 'file:' || /(^|\.)hosxp\.net$/i.test(location.hostname)) return u;
+    if (!HOSTED) return `${location.origin}/proxy?url=${encodeURIComponent(u)}`;
+    if (/^https:\/\/([\w-]+\.)?hosxp\.net\/phapi\//i.test(u)) return u;
+    if (NET.route === 'local') return `${LOCAL_PROXY}/proxy?url=${encodeURIComponent(u)}`;
+    if (NET.route === 'hosxp' && NET.direct && NET.tunnel && u.startsWith(NET.tunnel)) return NET.direct + u.slice(NET.tunnel.length);
+    return u;
   }
+  async function pickRoute(c) {
+    if (!HOSTED) return true;
+    NET.tunnel = c.apiUrl; NET.direct = c.directUrl || '';
+    const test = `${c.apiUrl}/api/sql?sql=${encodeURIComponent('SELECT 1 AS x')}&app=${encodeURIComponent(APP_NAME)}`;
+    for (const rt of ['direct', 'local', ...(NET.direct ? ['hosxp'] : [])]) {
+      NET.route = rt;
+      const r = await fetchJson(proxied(test), { Authorization: `Bearer ${c.authKey}` });
+      if (!r.network) return true;                    // ได้คำตอบ HTTP กลับมา = เบราว์เซอร์ไม่บล็อกทางนี้
+    }
+    NET.route = ''; return false;
+  }
+  const HOSTED_HELP = () => `เปิดจาก GitHub แล้วส่งคำสั่งไป HOSxP ไม่ได้ — tunnel ของโรงพยาบาลไม่ยอมให้เว็บอื่นเรียกตรง · เปิด start.bat ในเครื่องนี้ไว้ (ใช้เป็นทางผ่าน ${LOCAL_PROXY}) หรือเปิด HOSxP ในเครื่องนี้ แล้วเชื่อมต่อใหม่`;
   async function fetchJson(url, headers) {
     const ctrl = new AbortController();
     const tid = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -1212,10 +1238,12 @@ function main() {
     const apiUrl = kv['hosxp.api_url'] || ui['hosxp.api_url'] || ui.bms_url || '';
     const authKey = kv['hosxp.api_auth_key'] || ui['hosxp.api_auth_key'] || ui.bms_session_code || (typeof r.key_value === 'string' ? r.key_value : '');
     const clean = String(apiUrl).replace(/\/+$/, '').replace(/\/api(\/sql)?$/i, '').replace(/\/+$/, '');
-    return { apiUrl: clean, authKey: String(authKey || ''), user: ui };
+    return { apiUrl: clean, authKey: String(authKey || ''), user: ui, directUrl: String(ui.bms_direct_url || '').replace(/\/+$/, '') };
   }
   function explain(r) {
     if (!r) return 'ไม่ทราบสาเหตุ';
+    if (r.network && HOSTED) return HOSTED_HELP();
+    if (r.nonJson && (r.http === 404 || r.http === 502)) return `tunnel ของ HOSxP ไม่ตอบ (HTTP ${r.http}) — HOSxP ที่สร้าง session นี้อาจปิดไปแล้ว ให้เปิด HOSxP แล้วขอ session ID ใหม่`;
     if (r.network) {
       return location.protocol === 'file:'
         ? 'ส่งคำสั่งไม่ได้ เพราะเปิดไฟล์ตรงจากดิสก์ — ใช้ start.bat แล้วเปิด http://localhost:8804/index.html'
@@ -1291,6 +1319,7 @@ function main() {
       setStatus('err', 'Session ไม่มีข้อมูล API');
       overlayErr('Session ไม่สมบูรณ์', 'Session ถูกต้องแต่ไม่มี api_url / auth key สำหรับ /api/sql'); return;
     }
+    if (!(await pickRoute(c))) { setStatus('err', 'ต่อ HOSxP ไม่ได้'); overlayErr('เชื่อมต่อฐานข้อมูลไม่ได้', HOSTED_HELP()); return; }
     live.conn = { apiUrl: c.apiUrl, authKey: c.authKey }; live.user = c.user; live.types = new Map();
     saveSid(sid);
     const v = await sql('SELECT version() AS v');

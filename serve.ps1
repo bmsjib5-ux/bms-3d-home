@@ -54,6 +54,9 @@ function Send-Bytes($ctx, [int]$status, [byte[]]$body, [string]$ctype) {
     $res.AddHeader('Access-Control-Allow-Origin', '*')
     $res.AddHeader('Access-Control-Allow-Headers', 'Authorization, Accept, Content-Type')
     $res.AddHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
+    # apps opened from GitHub Pages use http://localhost:PORT/proxy as their HOSxP bridge;
+    # Chrome requires this answer before a public site may reach a server on this PC
+    $res.AddHeader('Access-Control-Allow-Private-Network', 'true')
     if ($ctype) { $res.ContentType = $ctype }
     if ($null -eq $body) { $body = [byte[]]@() }
     $res.ContentLength64 = $body.Length

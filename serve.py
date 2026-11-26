@@ -105,6 +105,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Headers', 'Authorization, Accept, Content-Type')
         self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS')
+        # the apps opened from GitHub Pages (https) use this server as their HOSxP bridge via
+        # http://localhost:PORT/proxy -- Chrome asks a public site's preflight for this answer
+        # before it lets the page reach a server on this PC (Private Network Access)
+        self.send_header('Access-Control-Allow-Private-Network', 'true')
 
     def do_OPTIONS(self):
         self.send_response(204)

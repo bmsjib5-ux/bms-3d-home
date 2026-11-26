@@ -1757,11 +1757,38 @@ function goodTh(t){
 function lsGet(k){ try{ return localStorage.getItem(k)||''; }catch{ return ''; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch{} }
 function lsDel(k){ try{ localStorage.removeItem(k); }catch{} }
-/* เปิดผ่าน start.bat → ยิงผ่าน /proxy เพราะ tunnel ไม่ตอบ CORS */
+/* ---- ทางเชื่อม HOSxP (ผู้ใช้กำหนด 26/11/2569: เปิดจาก URL GitHub แล้วต่อ BMS Session ได้เอง) ----
+   tunnel ของ รพ. ไม่ตอบ CORS ให้เว็บอื่น (/api/sql ส่ง Authorization → มี preflight ที่ tunnel ไม่ตอบ)
+   - เปิดผ่าน start.bat (http://เครื่อง:พอร์ต) → /proxy ของเซิร์ฟเวอร์เดียวกัน (เหมือนเดิม)
+   - เปิดจาก GitHub Pages (https) ไม่มี /proxy → ลองทีละทาง แล้วจำทางแรกที่ตอบได้:
+       direct = ยิงตรงไป tunnel (ได้ถ้า tunnel ของ รพ. นั้นเปิด CORS)
+       local  = start.bat ในเครื่องนี้ http://localhost:8805/proxy (เปลี่ยนได้ด้วย ?proxy=http://localhost:พอร์ต)
+       hosxp  = API ในเครื่องของ HOSxP (bms_direct_url = http://127.0.0.1:พอร์ต) เมื่อเปิด HOSxP อยู่ในเครื่องนี้
+     hosxp.net/phapi/PasteJSON เปิด CORS ให้ทุกที่อยู่แล้ว → ยิงตรงเสมอ */
+const HOSTED=(location.protocol==='https:'&&!/(^|\.)hosxp\.net$/i.test(location.hostname))||/[?&]hosted=1(&|$)/.test(location.search);   // ?hosted=1 = ทดสอบแบบ GitHub บนเครื่อง
+const LOCAL_PROXY=(()=>{ let p=''; try{ p=new URLSearchParams(location.search).get('proxy')||''; }catch{} if(p) lsSet('bms3d.proxy',p); return (p||lsGet('bms3d.proxy')||'http://localhost:8805').replace(/\/+$/,''); })();
+const NET={route:'',tunnel:'',direct:''};
 function proxied(u){
-  const direct=location.protocol==='file:'||/(^|\.)hosxp\.net$/i.test(location.hostname);
-  return direct?u:`${location.origin}/proxy?url=${encodeURIComponent(u)}`;
+  if(location.protocol==='file:'||/(^|\.)hosxp\.net$/i.test(location.hostname)) return u;
+  if(!HOSTED) return `${location.origin}/proxy?url=${encodeURIComponent(u)}`;
+  if(/^https:\/\/([\w-]+\.)?hosxp\.net\/phapi\//i.test(u)) return u;
+  if(NET.route==='local') return `${LOCAL_PROXY}/proxy?url=${encodeURIComponent(u)}`;
+  if(NET.route==='hosxp'&&NET.direct&&NET.tunnel&&u.startsWith(NET.tunnel)) return NET.direct+u.slice(NET.tunnel.length);
+  return u;
 }
+/* เลือกทางเชื่อมเมื่อเปิดจาก GitHub: ได้คำตอบ HTTP ใด ๆ กลับมา (ไม่ใช่ถูกเบราว์เซอร์บล็อก) = ทางนี้ใช้ได้ */
+async function pickRoute(c){
+  if(!HOSTED) return true;
+  NET.tunnel=c.apiUrl; NET.direct=c.directUrl||'';
+  const test=`${c.apiUrl}/api/sql?sql=${encodeURIComponent('SELECT 1 AS x')}&app=${encodeURIComponent(APP_NAME)}`;
+  for(const rt of ['direct','local',...(NET.direct?['hosxp']:[])]){
+    NET.route=rt;
+    const r=await fetchJson(proxied(test),{Authorization:`Bearer ${c.authKey}`});
+    if(!r.network) return true;
+  }
+  NET.route=''; return false;
+}
+const HOSTED_HELP=()=>`เปิดจาก GitHub แล้วส่งคำสั่งไป HOSxP ไม่ได้ — tunnel ของโรงพยาบาลไม่ยอมให้เว็บอื่นเรียกตรง · เปิด start.bat ในเครื่องนี้ไว้ (ใช้เป็นทางผ่าน ${LOCAL_PROXY}) หรือเปิด HOSxP ในเครื่องนี้ แล้วเชื่อมต่อใหม่`;
 async function fetchJson(url,headers){
   const ctrl=new AbortController(), tid=setTimeout(()=>ctrl.abort(),TIMEOUT_MS);
   try{
@@ -1778,12 +1805,14 @@ function extractConn(data){
   const apiUrl=kv['hosxp.api_url']||ui['hosxp.api_url']||ui.bms_url||'';
   const authKey=kv['hosxp.api_auth_key']||ui['hosxp.api_auth_key']||ui.bms_session_code||(typeof r.key_value==='string'?r.key_value:'');
   const clean=String(apiUrl).replace(/\/+$/,'').replace(/\/api(\/sql)?$/i,'').replace(/\/+$/,'');
-  return {apiUrl:clean,authKey:String(authKey||''),user:ui};
+  return {apiUrl:clean,authKey:String(authKey||''),user:ui,directUrl:String(ui.bms_direct_url||'').replace(/\/+$/,'')};
 }
 const isAuthErr=r=>!!r&&!r.network&&(r.MessageCode===401||/authoriz/i.test(String(r.Message||'')));
 const ok=r=>!!r&&r.MessageCode===200&&Array.isArray(r.data);
 function explain(r){
   if(!r) return 'ไม่ทราบสาเหตุ';
+  if(r.network&&HOSTED) return HOSTED_HELP();
+  if(r.nonJson&&(r.http===404||r.http===502)) return `tunnel ของ HOSxP ไม่ตอบ (HTTP ${r.http}) — HOSxP ที่สร้าง session นี้อาจปิดไปแล้ว ให้เปิด HOSxP แล้วขอ session ID ใหม่`;
   if(r.network) return location.protocol==='file:'
     ?'ส่งคำสั่งไม่ได้ เพราะเปิดไฟล์ตรงจากดิสก์ — ใช้ start.bat แล้วเปิด http://localhost:8803/live.html'
     :'ส่งคำสั่งไป HOSxP ไม่ได้ ('+r.Message+') — ให้เปิดผ่าน start.bat';
@@ -1985,6 +2014,7 @@ async function connect(sid){
   }
   const c=extractConn(data);
   if(!c.apiUrl||!c.authKey){ setStatus('err','Session ไม่มีข้อมูล API'); showConn('Session ไม่สมบูรณ์','Session ถูกต้องแต่ไม่มี api_url / auth key สำหรับ /api/sql',true); return; }
+  if(!(await pickRoute(c))){ setStatus('err','ต่อ HOSxP ไม่ได้'); showConn('เชื่อมต่อฐานข้อมูลไม่ได้',HOSTED_HELP(),true); return; }
   resetAll();
   state.conn={apiUrl:c.apiUrl,authKey:c.authKey}; state.user=c.user; state.demo=false;
   lsSet(LS_SID,sid);

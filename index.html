@@ -720,11 +720,15 @@
     /* เซิร์ฟเวอร์ตัวเดียวพอร์ตเดียวเสิร์ฟทั้งหน้านี้และแอปทุกตัว (ดูโฟลเดอร์ใน start.bat)
        จึงสร้างลิงก์จากพอร์ตของหน้านี้เอง เปลี่ยนพอร์ตใน start.bat แล้วไม่ต้องมาแก้ที่นี่ */
     const appPort = location.port || "8805";
+    /* เปิดหน้านี้จาก GitHub Pages (https://….github.io/bms-3d-home/) → แอปทุกตัวอยู่บนเว็บเดียวกัน
+       ลิงก์ไปแอปบน GitHub ตรง ๆ (ไม่ใช่ http://เครื่อง:8805) แล้วแอปต่อ BMS Session เองจาก ?bms-session-id
+       ทางส่งคำสั่งไป HOSxP แอปเลือกเอง (tunnel ตรง / start.bat ในเครื่องนี้ / HOSxP ในเครื่องนี้) */
+    const HOSTED = (location.protocol === "https:" && !/(^|\.)hosxp\.net$/i.test(location.hostname)) || /[?&]hosted=1(&|$)/.test(location.search);   // ?hosted=1 = ทดสอบแบบ GitHub บนเครื่อง
 
     /* base = ที่อยู่เปล่า ๆ (ใช้ตรวจว่าเซิร์ฟเวอร์เปิดอยู่ไหม จะได้ไม่ส่ง session ไปโดยไม่จำเป็น)
        live = ที่อยู่ที่แนบ session ให้แอปต่อเองอัตโนมัติ (แอปจะลบออกจากแถบที่อยู่ให้เอง) */
     function appUrls(app, host) {
-      const base = `http://${host}:${appPort}/${app.path}`;
+      const base = HOSTED ? new URL(app.path, location.href).href : `http://${host}:${appPort}/${app.path}`;
       return { base, live: sid ? `${base}?${SID_PARAM}=${encodeURIComponent(sid)}` : base };
     }
 
@@ -837,7 +841,8 @@
       setSidStatus("checking", "กำลังตรวจสอบ session…");
       const target = `${PASTEJSON_URL}?Action=GET&code=${encodeURIComponent(value)}`;
       try {
-        const res = await fetch(`/proxy?url=${encodeURIComponent(target)}`, { cache: "no-store" });
+        /* hosxp.net เปิด CORS ให้ทุกที่ → บน GitHub ถามตรงได้ · เปิดผ่าน start.bat ใช้ /proxy ตามเดิม */
+        const res = await fetch(HOSTED ? target : `/proxy?url=${encodeURIComponent(target)}`, { cache: "no-store" });
         const data = await res.json();
         if (data && data.MessageCode === 200) {
           const info = (data.result && data.result.user_info) || {};
@@ -878,6 +883,9 @@
     }
 
     renderApps();
+    if (HOSTED) {                                      // บน GitHub ไม่มี "เครื่องที่เปิดแอป" ให้เลือก
+      const hp = hostInput.closest(".host-panel"); if (hp) hp.style.display = "none";   // .host-panel ตั้ง display ไว้ ทับ hidden
+    }
     const initialHost = cleanHost(getStoredHost() || defaultHost);
     hostInput.value = initialHost;
     applySid(sidFromUrl() || readStored(SID_KEY));
