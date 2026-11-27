@@ -8,6 +8,8 @@
 __pycache__/
 *.zip
 *.rar
+# ไฟล์ติดตั้งไฟล์เดียว สร้างใหม่ด้วย python setup/make-installer.py
+setup/*-Setup-*.cmd
 Thumbs.db
 desktop.ini
 
