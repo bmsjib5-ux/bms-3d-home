@@ -8,6 +8,7 @@
 #   /Lab-visit-3D/index.html           blood-draw room 3D
 #   /doctor-queue-3d/index.html        doctor exam-room queue 3D
 #   /er-triage-3d/index.html           emergency room (ER) 3D
+#   /pharmacy-queue-3d/index.html      pharmacy queue 3D
 #   /proxy?url=...                     HOSxP API proxy used by the apps
 #
 # Why this exists:
@@ -289,6 +290,7 @@ if __name__ == '__main__':
     print('              %sLab-visit-3D/index.html' % url[:-10])
     print('              %sdoctor-queue-3d/index.html' % url[:-10])
     print('              %ser-triage-3d/index.html' % url[:-10])
+    print('              %spharmacy-queue-3d/index.html' % url[:-10])
     print('  (other PCs cannot connect? run Enable-LAN.bat once to open the firewall)')
     if CACHE_SEC > 0:
         print('  SQL cache: screens share each answer for %g s  (stats: /cache-stats)' % CACHE_SEC)

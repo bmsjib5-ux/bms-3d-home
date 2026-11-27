@@ -620,6 +620,22 @@
           "อาการสำคัญ สัญญาณชีพ มาด้วยรถ EMS · ซ่อน HN ได้สำหรับจอสาธารณะ"
         ],
         note: "ต้องมี BMS Session ของโรงพยาบาลตัวเอง"
+      },
+      {
+        key: "pharmacy-queue-3d",
+        title: "คิวห้องยา 3 มิติ",
+        path: "pharmacy-queue-3d/index.html",
+        image: "assets/pharmacy-queue-3d.jpg",
+        alt: "ภาพห้องรับยา 3 มิติ คนไข้นั่งรอเรียกคิวหน้าช่องจ่ายยา",
+        color: "#1f7a8c",
+        tagline: "ห้องรับยาแบบ 3 มิติ คนไข้นั่งรอตามคิวจริง ถูกเรียกแล้วเดินไปช่องจ่ายยาที่ HOSxP เรียก",
+        features: [
+          "คิวจาก app_queue_opd: ออกคิว → ตรวจสอบยา → เรียกคิว",
+          "สีป้าย: รอตรวจสอบยา / ตรวจยาแล้วรอเรียก (rx_dispenser_detail)",
+          "ช่องจ่ายยาตาม counter_name · จอเรียกคิวในฉากตรงกับที่เรียกจริง",
+          "เวลาเฉลี่ยออกคิว→ตรวจยา→เรียกคิวของวันนี้ · ซ่อนชื่อได้"
+        ],
+        note: "ต้องมี BMS Session ของโรงพยาบาลตัวเอง"
       }
     ];
 
@@ -627,7 +643,7 @@
     const SID_KEY = "bms3d.sid";
     const SID_PARAM = "bms-session-id";                 // ชื่อพารามิเตอร์ที่ทุกแอปรับ
     const PASTEJSON_URL = "https://hosxp.net/phapi/PasteJSON";
-    const APP_SID_KEYS = ["pj3d.sid", "lab3d.sid", "dq3d.sid", "er3d.sid"];     // ที่เก็บ session ของแต่ละแอป (ดู LS_SID ในแอป)
+    const APP_SID_KEYS = ["pj3d.sid", "lab3d.sid", "dq3d.sid", "er3d.sid", "phq3d.sid"];     // ที่เก็บ session ของแต่ละแอป (ดู LS_SID ในแอป)
     const defaultHost = location.protocol === "file:" ? "localhost" : (location.hostname || "localhost");
     const hostInput = document.querySelector("#host-input");
     const sidInput = document.querySelector("#sid-input");
@@ -648,6 +664,13 @@
           <circle cx="14" cy="35" r="4" fill="currentColor"/><circle cx="35" cy="35" r="4" fill="currentColor"/>
           <path d="M16 22v8m-4-4h8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
           <path d="M20 12h6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (key === "pharmacy-queue-3d") {
+        return `<svg class="app-icon" viewBox="0 0 48 48" aria-hidden="true">
+          <rect x="9" y="14" width="30" height="27" rx="4" fill="none" stroke="currentColor" stroke-width="3"/>
+          <path d="M14 7h20v7H14Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M24 21v13m-6.5-6.5h13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
         </svg>`;
       }
       if (key === "lab-visit-3d") {

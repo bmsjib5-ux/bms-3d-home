@@ -10,6 +10,7 @@ REM    /patient-journey-3d/live.html   outpatient realtime 3D
 REM    /Lab-visit-3D/index.html        blood-draw room 3D
 REM    /doctor-queue-3d/index.html     doctor exam-room queue 3D
 REM    /er-triage-3d/index.html        emergency room (ER) 3D
+REM    /pharmacy-queue-3d/index.html   pharmacy queue 3D
 REM    /proxy?url=...                  HOSxP API proxy the apps use
 REM
 REM  Each app still has its own start.bat if you want to run only one.
@@ -37,6 +38,7 @@ echo              http://localhost:%PORT%/patient-journey-3d/live.html
 echo              http://localhost:%PORT%/Lab-visit-3D/index.html
 echo              http://localhost:%PORT%/doctor-queue-3d/index.html
 echo              http://localhost:%PORT%/er-triage-3d/index.html
+echo              http://localhost:%PORT%/pharmacy-queue-3d/index.html
 
 echo   Other PCs on the network can open it too after you run
 echo   Enable-LAN.bat once on this PC.

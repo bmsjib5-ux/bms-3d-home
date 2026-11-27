@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>จำลองคิวห้องยา 3 มิติ</title>
+<style>
+:root{--bg:rgba(255,255,255,.88);--ink:#12313f;--teal:#1f7a8c;--line:rgba(18,49,63,.14);}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#dde8ed;color:var(--ink);
+  font-family:'Leelawadee UI','Leelawadee','Tahoma','Noto Sans Thai','Sarabun',system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+#c:active{cursor:grabbing}
+.panel{position:fixed;background:var(--bg);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 26px rgba(10,40,60,.16);padding:12px 14px;z-index:5}
+#left{top:12px;left:12px;width:min(350px,calc(100vw - 24px))}
+h1{font-size:19px;margin:0 0 4px;letter-spacing:.2px}
+.hint{font-size:12px;margin:0 0 6px;opacity:.75;line-height:1.45}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.lbl{font-size:12.5px;font-weight:bold;min-width:74px}
+button{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;color:var(--ink);
+  border-radius:9px;padding:6px 10px;cursor:pointer;transition:background .15s}
+button:hover{background:#eaf5f7}
+button.primary{background:var(--teal);color:#fff;border-color:var(--teal)}
+button.primary:hover{background:#186878}
+button.on{background:#12313f;color:#fff;border-color:#12313f}
+button:disabled{opacity:.4;cursor:default}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:none;border-radius:0;padding:6px 11px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:none}
+input[type=range]{width:130px;accent-color:var(--teal)}
+#speedVal{font-size:12.5px;font-variant-numeric:tabular-nums;min-width:44px}
+#stats{top:12px;right:12px;width:262px;font-size:13px}
+#stats h2{font-size:14px;margin:0 0 6px}
+.stat{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.stat b{font-variant-numeric:tabular-nums}
+.steps{margin:8px 0 0;padding:0;list-style:none;font-size:12px}
+.steps li{display:flex;justify-content:space-between;padding:2px 0}
+.steps i{font-style:normal;display:inline-block;width:18px;height:18px;border-radius:50%;background:var(--teal);color:#fff;
+  text-align:center;line-height:18px;font-size:11px;margin-right:6px}
+.bar{height:8px;border-radius:5px;background:#e3ecef;overflow:hidden;margin-top:6px}
+.bar>div{height:100%;width:0;background:linear-gradient(90deg,#2a9d8f,#e9c46a,#e76f51);transition:width .4s}
+.note{font-size:11px;opacity:.65;margin-top:6px}
+#toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);background:#12313f;color:#fff;
+  padding:10px 18px;border-radius:12px;font-size:16px;font-weight:bold;box-shadow:0 8px 24px rgba(0,0,0,.25);
+  z-index:6;transition:transform .35s ease;pointer-events:none;white-space:nowrap}
+#toast.show{transform:translate(-50%,0)}
+#toast span{color:#ffd166}
+#prompt{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:8;
+  background:rgba(18,49,63,.25)}
+#prompt .card{background:#fff;border-radius:18px;padding:22px 26px;text-align:center;max-width:340px;
+  box-shadow:0 14px 40px rgba(0,0,0,.25)}
+#prompt p{margin:6px 0 14px;font-size:14px;opacity:.8;line-height:1.5}
+#prompt button{font-size:18px;padding:10px 22px}
+#conn{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:8;background:rgba(18,49,63,.3)}
+#conn .card{background:#fff;border-radius:18px;padding:22px 26px;text-align:center;width:min(380px,calc(100vw - 32px));box-shadow:0 14px 40px rgba(0,0,0,.25)}
+#conn p{margin:6px 0 12px;font-size:13.5px;opacity:.85;line-height:1.5}
+#conn input{width:100%;font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--line);border-radius:10px}
+#conn .msg{min-height:1.2em;color:#b23b3b;font-size:13px;margin:8px 0}
+#stats .steps li{gap:6px}
+#stats .steps li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+#nogl{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#dde8ed;z-index:9}
+#nogl .card{background:#fff;border-radius:18px;padding:26px;max-width:440px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+@media (max-width:760px){
+  #left{padding:10px 12px}
+  h1{font-size:16px}
+  .hint{font-size:11px}
+  button{font-size:12px;padding:5px 8px}
+  #stats{top:auto;bottom:10px;left:10px;right:10px;width:auto;font-size:11.5px;padding:8px 10px;
+    display:grid;grid-template-columns:1fr 1fr;column-gap:12px}
+  #stats h2,.steps,.note,.barwrap{grid-column:1/-1}
+  .steps{display:none}
+  #toast{font-size:14px;top:auto;bottom:150px;transform:translate(-50%,300%)}
+  #toast.show{transform:translate(-50%,0)}
+}
+@media (prefers-reduced-motion: reduce){ #toast{transition:none} .bar>div{transition:none} }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="ฉากจำลองห้องรับยา 3 มิติ"></canvas>
+
+<div class="panel" id="left">
+  <h1>จำลองคิวห้องยา 3 มิติ</h1>
+  <p class="hint">ลากเพื่อหมุนกล้อง • ล้อเมาส์/บีบนิ้วเพื่อซูม • ดับเบิลคลิกเพื่อรีเซ็ตมุมมอง • Space = เล่น/หยุด</p>
+  <div class="row">
+    <button id="play" class="primary">❚❚ หยุดชั่วคราว</button>
+    <button id="reset">⟲ รีเซ็ตมุมมอง</button>
+    <button id="tour">🎥 กล้องอัตโนมัติ: เปิด</button>
+  </div>
+  <div class="row">
+    <button id="toLive" class="primary">🔌 ข้อมูลจริง (HOSxP)</button>
+    <button id="toSim">🎲 จำลอง</button>
+  </div>
+  <p class="hint" id="liveInfo" style="margin-top:6px">โหมดจำลอง — ยังไม่ได้เชื่อม HOSxP</p>
+  <div class="row">
+    <span class="lbl">ความเร็ว</span>
+    <input type="range" id="speed" min="0.25" max="4" step="0.25" value="1" aria-label="ความเร็วการจำลอง">
+    <span id="speedVal">1.00×</span>
+  </div>
+  <div id="simCtl">
+  <div class="row">
+    <span class="lbl">ช่องรับยา</span>
+    <div class="seg" id="seg">
+      <button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button>
+    </div>
+  </div>
+  <div class="row">
+    <button id="addC">＋ เพิ่มช่อง</button>
+    <button id="subC">－ ปิดช่อง</button>
+  </div>
+  </div>
+  <div class="row" id="liveCtl" hidden>
+    <button id="btnNow">⟳ ดึงข้อมูลเดี๋ยวนี้</button>
+    <button id="btnName">👁 แสดงชื่อ: ปิด</button>
+  </div>
+</div>
+
+<div class="panel" id="stats">
+  <h2>📊 สถิติคิวแบบเรียลไทม์</h2>
+  <div id="liveStats" hidden>
+    <div class="stat"><span>เวลา</span><b id="lClock">–</b></div>
+    <div class="stat"><span>ออกคิววันนี้</span><b id="lIssued">–</b></div>
+    <div class="stat"><span>รอตรวจสอบยา</span><b id="lWaitChk" style="color:#c8691c">–</b></div>
+    <div class="stat"><span>ตรวจยาแล้ว รอเรียก</span><b id="lWaitCall" style="color:#2f6fb0">–</b></div>
+    <div class="stat"><span>เรียกคิวแล้ว</span><b id="lCalled">–</b></div>
+    <div class="stat"><span>ออกคิว → ตรวจยา (เฉลี่ย)</span><b id="lI2C">–</b></div>
+    <div class="stat"><span>ตรวจยา → เรียกคิว (เฉลี่ย)</span><b id="lC2C">–</b></div>
+    <div class="stat"><span>ออกคิว → เรียกคิว (เฉลี่ย)</span><b id="lTot">–</b></div>
+    <div class="stat"><span>ที่รออยู่ นานสุด</span><b id="lMax">–</b></div>
+    <ul class="steps" id="lList"></ul>
+    <div class="note" id="lNote">ส้ม = รอตรวจสอบยา · ฟ้า = ตรวจยาแล้ว รอเรียก · เวลา = นาทีตั้งแต่ออกคิว</div>
+  </div>
+  <div id="simStats">
+  <div class="stat"><span>เวลาจำลอง</span><b id="sClock">08:00 น.</b></div>
+  <div class="stat"><span>ออกบัตรคิวแล้ว</span><b id="sIssued">0</b></div>
+  <div class="stat"><span>กำลังรอเรียก</span><b id="sWaiting">0</b></div>
+  <div class="stat"><span>กำลังรับยา</span><b id="sServing">0</b></div>
+  <div class="stat"><span>รับยาเสร็จแล้ว</span><b id="sServed">0</b></div>
+  <div class="stat"><span>→ ไปจุดบริการอื่น</span><b id="sOther">0</b></div>
+  <div class="stat"><span>→ กลับบ้าน</span><b id="sHome">0</b></div>
+  <div class="stat"><span>เวลารอเฉลี่ย</span><b id="sAvg">–</b></div>
+  <div class="stat"><span>รอนานที่สุด</span><b id="sMax">–</b></div>
+  <div class="stat"><span>ช่องที่เปิด</span><b id="sOpen">0/4</b></div>
+  <div class="barwrap">
+    <div class="stat" style="border:none"><span>ที่นั่งถูกใช้</span><b id="sSeats">0/72</b></div>
+    <div class="bar"><div id="seatBar"></div></div>
+  </div>
+  <ul class="steps">
+    <li><span><i>1</i>เดินมากดบัตรคิว</span><b id="st1">0</b></li>
+    <li><span><i>2</i>นั่งรอเรียกคิว</span><b id="st2">0</b></li>
+    <li><span><i>3</i>ถูกเรียก/เดินไปช่อง</span><b id="st3">0</b></li>
+    <li><span><i>4</i>รับยาจากเภสัชกร</span><b id="st4">0</b></li>
+    <li><span><i>5</i>ไปจุดอื่น/กลับบ้าน</span><b id="st5">0</b></li>
+  </ul>
+  <div class="note">1 วินาทีจำลอง = 1 นาที (ความเร็ว 1×)</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="conn" hidden>
+  <div class="card">
+    <h2 style="margin:0 0 4px">เชื่อมต่อ HOSxP</h2>
+    <p>วาง BMS Session ID ของโรงพยาบาล<br>ระบบอ่านคิวห้องยาของวันนี้ (app_queue_opd) อย่างเดียว ไม่แก้ไขข้อมูล</p>
+    <input id="sidIn" type="password" autocomplete="off" spellcheck="false" placeholder="Session ID" aria-label="BMS Session ID">
+    <p id="connMsg" class="msg"></p>
+    <div class="row" style="justify-content:center">
+      <button id="connGo" class="primary">เชื่อมต่อ</button>
+      <button id="connCancel">ใช้โหมดจำลอง</button>
+    </div>
+  </div>
+</div>
+
+<div id="prompt" hidden>
+  <div class="card">
+    <h2 style="margin:0">พร้อมเริ่มการจำลอง</h2>
+    <p>ระบบตรวจพบการตั้งค่า “ลดการเคลื่อนไหว” จึงหยุดภาพไว้ก่อน กดปุ่มด้านล่างเมื่อพร้อม</p>
+    <button id="promptPlay" class="primary">▶ เริ่มการจำลอง</button>
+  </div>
+</div>
+
+<div id="nogl" hidden>
+  <div class="card">
+    <h2>ขออภัย ไม่สามารถแสดงฉาก 3 มิติได้</h2>
+    <p>เบราว์เซอร์หรืออุปกรณ์นี้ไม่รองรับ WebGL หรือปิดการเร่งกราฟิกไว้<br>
+    ลองเปิดด้วย Chrome, Edge, Firefox หรือ Safari รุ่นล่าสุด แล้วเปิดการเร่งฮาร์ดแวร์ดูอีกครั้งนะครับ</p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "./lib/three.module.js";
+
+const FONT = "'Leelawadee UI','Leelawadee','Tahoma','Noto Sans Thai','Sarabun',sans-serif";
+const $ = (id) => document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function hasWebGL(){
+  try{ const c=document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2')||c.getContext('webgl'))); }
+  catch(e){ return false; }
+}
+function showNoGL(){ $('nogl').hidden=false; $('left').hidden=true; $('stats').hidden=true; $('prompt').hidden=true; }
+
+if(!hasWebGL()) showNoGL();
+else { try{ start(); }catch(err){ console.error(err); showNoGL(); } }
+
+function start(){
+/* ---------- helpers ---------- */
+const rand=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const easeInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const easeOut=t=>1-Math.pow(1-t,3);
+function angleLerp(a,b,t){ const d=((b-a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI; return a+d*t; }
+const fmt=n=>'A'+String(((n-1)%999)+1).padStart(3,'0');
+function rr(x,X,Y,W,H,R){ x.beginPath(); x.moveTo(X+R,Y); x.arcTo(X+W,Y,X+W,Y+H,R); x.arcTo(X+W,Y+H,X,Y+H,R); x.arcTo(X,Y+H,X,Y,R); x.arcTo(X,Y,X+W,Y,R); x.closePath(); }
+function fitFont(x,text,maxW,size,weight='bold'){ let s=size; while(s>10){ x.font=`${weight} ${s}px ${FONT}`; if(x.measureText(text).width<=maxW) break; s-=2; } }
+
+/* ---------- renderer ---------- */
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.05;
+const aniso=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+
+const scene=new THREE.Scene();
+const BG=0xdde8ed;
+scene.background=new THREE.Color(BG);
+scene.fog=new THREE.Fog(BG,30,72);
+const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,0.1,160);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0xa9b8bf,1.5));
+const sun=new THREE.DirectionalLight(0xfff3e2,2.4);
+sun.position.set(7,16,10); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-17,right:17,top:14,bottom:-14,near:1,far:50});
+sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.03;
+sun.target.position.set(0,0,-1);
+scene.add(sun,sun.target);
+const fillL=new THREE.DirectionalLight(0xdbeeff,0.6); fillL.position.set(-10,8,-4); scene.add(fillL);
+
+/* ---------- materials & geometry ---------- */
+const std=(color,o={})=>new THREE.MeshStandardMaterial(Object.assign({color,roughness:0.75,metalness:0},o));
+const M={
+  floor:std(0xd7dde0,{roughness:0.8}), wall:std(0xe9eff1,{roughness:0.9}), panel:std(0xdfe7ea,{roughness:0.7}),
+  wood:std(0xb7844f,{roughness:0.55}), woodBench:std(0xb7844f,{roughness:0.6}),
+  metal:std(0x8b98a1,{metalness:0.65,roughness:0.35}), navy:std(0x264653,{roughness:0.6}),
+  teal:std(0x1f7a8c,{roughness:0.5}), kiosk:std(0x1d6fa5,{roughness:0.45}), dark:std(0x1c2830,{roughness:0.4}),
+  glass:new THREE.MeshPhysicalMaterial({color:0xd6eef7,roughness:0.08,metalness:0,transparent:true,opacity:0.25,depthWrite:false}),
+  white:std(0xf6f8f9,{roughness:0.6}), paper:std(0xffffff,{roughness:0.9}), mask:std(0xbfe0f0,{roughness:0.9}),
+  pot:std(0xe8dccb,{roughness:0.8}), leaf:std(0x4f9d69,{flatShading:true,roughness:0.8}), coat:std(0xf4f7f8,{roughness:0.7}),
+  yellow:std(0xf2c14e,{roughness:0.6}), green:std(0x2a9d8f), shelfBox:std(0xffffff,{roughness:0.6}),
+  spot:std(0x8fd3c8,{roughness:0.9})
+};
+const SHIRTS=[0x4f86c6,0xe76f51,0x2a9d8f,0xf4a261,0x8d6cab,0x6a994e,0xd62839,0x5c677d,0xf7d6a5,0x3d5a80].map(c=>std(c));
+const PANTS=[0x2b2d42,0x3d405b,0x5c4033,0x4a5759,0x1d3557].map(c=>std(c));
+const SKINS=[0xf1c9a5,0xe0ac69,0xc68642,0xf6d7b8].map(c=>std(c,{roughness:0.85}));
+const HAIRS=[0x1b1b1b,0x2d1e16,0x3b2a20].map(c=>std(c,{roughness:0.9}));
+const HAIR_GRAY=std(0xcfcfcf,{roughness:0.9});
+
+const G={
+  thigh:new THREE.CylinderGeometry(0.085,0.07,0.44,8).translate(0,-0.22,0),
+  shin:new THREE.CylinderGeometry(0.07,0.055,0.44,8).translate(0,-0.22,0),
+  torso:new THREE.CapsuleGeometry(0.2,0.34,4,10),
+  head:new THREE.SphereGeometry(0.15,16,12),
+  hair:new THREE.SphereGeometry(0.158,14,8,0,Math.PI*2,0,Math.PI*0.55),
+  arm:new THREE.CylinderGeometry(0.055,0.045,0.54,8).translate(0,-0.27,0),
+  hand:new THREE.SphereGeometry(0.05,8,6),
+  mask:new THREE.BoxGeometry(0.17,0.09,0.06),
+  ticket:new THREE.BoxGeometry(0.1,0.14,0.006),
+  slip:new THREE.BoxGeometry(0.1,0.006,0.14),
+  bag:new THREE.BoxGeometry(0.2,0.24,0.1),
+  stripe:new THREE.BoxGeometry(0.205,0.05,0.105),
+  lamp:new THREE.SphereGeometry(0.07,12,8),
+  unit:new THREE.BoxGeometry(1,1,1),
+  leaf:new THREE.IcosahedronGeometry(0.42,1),
+  pot:new THREE.CylinderGeometry(0.3,0.22,0.55,14)
+};
+const boxCache=new Map();
+function boxGeo(w,h,d){ const k=w+'|'+h+'|'+d; let g=boxCache.get(k); if(!g){ g=new THREE.BoxGeometry(w,h,d); boxCache.set(k,g); } return g; }
+function box(w,h,d,mat,x,y,z,parent=scene,cast=true,recv=true){
+  const m=new THREE.Mesh(boxGeo(w,h,d),mat); m.position.set(x,y,z); m.castShadow=cast; m.receiveShadow=recv; parent.add(m); return m;
+}
+function plane(w,h,mat,uvScale){
+  const g=new THREE.PlaneGeometry(w,h);
+  if(uvScale){ const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*w/uvScale,uv.getY(i)*h/uvScale); }
+  return new THREE.Mesh(g,mat);
+}
+function makeCanvasTex(w,h){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=aniso;
+  return {c,ctx:c.getContext('2d'),tex};
+}
+const screenMat=tex=>new THREE.MeshBasicMaterial({map:tex,toneMapped:false});
+
+/* ---------- textures ---------- */
+const loader=new THREE.TextureLoader();
+function applyTex(url,targets){
+  loader.load(url,tex=>{
+    targets.forEach(({mat,rx,ry},i)=>{
+      const t=i?tex.clone():tex;
+      t.colorSpace=THREE.SRGBColorSpace; t.wrapS=t.wrapT=THREE.RepeatWrapping;
+      t.repeat.set(rx,ry); t.anisotropy=aniso; t.needsUpdate=true;
+      mat.map=t; mat.color.set(0xffffff); mat.needsUpdate=true;
+    });
+  },undefined,()=>console.warn('โหลดภาพไม่สำเร็จ:',url));
+}
+applyTex('assets/hospital-floor-tile.png',[{mat:M.floor,rx:1,ry:1}]);
+applyTex('assets/pharmacy-wall-panel.png',[{mat:M.wall,rx:1,ry:1},{mat:M.panel,rx:2,ry:1}]);
+applyTex('assets/wood-counter.png',[{mat:M.wood,rx:3,ry:1},{mat:M.woodBench,rx:5,ry:1}]);
+
+/* ---------- room ---------- */
+const floor=plane(34,20,M.floor,2); floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+const WH=5.2;
+function wall(w,h,x,y,z,ry){ const m=plane(w,h,M.wall,2.6); m.position.set(x,y,z); m.rotation.y=ry; m.receiveShadow=true; scene.add(m); }
+wall(24,WH,0,WH/2,-9,0);
+const LH=WH-2.6, LY=2.6+LH/2;
+wall(13.5,WH,-12,WH/2,-2.25,Math.PI/2); wall(1.5,WH,-12,WH/2,8.25,Math.PI/2); wall(3,LH,-12,LY,6,Math.PI/2);
+wall(4.8,WH,12,WH/2,-6.6,-Math.PI/2); wall(5.6,WH,12,WH/2,1.0,-Math.PI/2); wall(2.8,WH,12,WH/2,7.6,-Math.PI/2);
+wall(2.4,LH,12,LY,-3,-Math.PI/2); wall(2.4,LH,12,LY,5,-Math.PI/2);
+box(24,0.14,0.04,M.navy,0,0.07,-8.98,scene,false);
+box(24,0.07,0.02,M.teal,0,1.25,-8.985,scene,false);
+function doorFrame(x,z,w){ box(0.16,2.6,0.16,M.teal,x,1.3,z-w/2); box(0.16,2.6,0.16,M.teal,x,1.3,z+w/2); box(0.16,0.16,w+0.16,M.teal,x,2.62,z); }
+doorFrame(-12,6,3); doorFrame(12,-3,2.4); doorFrame(12,5,2.4);
+function doorSign(title,sub,bg,x,z,ry){
+  const {ctx,tex}=makeCanvasTex(512,160);
+  ctx.fillStyle=bg; rr(ctx,0,0,512,160,26); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  fitFont(ctx,title,470,62); ctx.fillText(title,256,60);
+  fitFont(ctx,sub,470,30,'normal'); ctx.fillText(sub,256,122);
+  tex.needsUpdate=true;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(2.2,0.69),screenMat(tex)); m.position.set(x,3.1,z); m.rotation.y=ry; scene.add(m);
+}
+doorSign('ทางเข้า ห้องยา','กรุณากดบัตรคิวที่ตู้ก่อนนั่งรอ','#1d6fa5',-11.93,6,Math.PI/2);
+doorSign('จุดบริการอื่น','การเงิน • ห้องแล็บ • เอกซเรย์','#1f7a8c',11.93,-3,-Math.PI/2);
+doorSign('กลับบ้าน / ทางออก','ขอให้หายป่วยไว ๆ นะคะ','#2d9d5a',11.93,5,-Math.PI/2);
+
+/* staff door + shelves */
+box(0.9,2.1,0.05,M.navy,-5.6,1.05,-8.97,scene,false);
+box(0.4,0.3,0.06,M.glass,-5.6,1.6,-8.95,scene,false);
+const SH0=-5.0, SH1=5.8;
+for(const y of [0.55,1.05,1.55,2.05]) box(SH1-SH0,0.04,0.42,M.white,(SH0+SH1)/2,y,-8.76,scene,false,true);
+for(const x of [-5.0,-2.3,0.4,3.1,5.8]) box(0.05,2.1,0.42,M.white,x,1.05,-8.76,scene,false,true);
+{
+  const items=[], cols=[0xe63946,0xf1faee,0xa8dadc,0x457b9d,0xf4a261,0x2a9d8f,0xe9c46a,0xffffff,0x90be6d,0xcdb4db];
+  for(const y of [0.57,1.07,1.57]){
+    let x=SH0+0.08;
+    while(x<SH1-0.15){ const w=rand(0.08,0.17), h=rand(0.14,0.34);
+      if(Math.random()>0.12) items.push({x:x+w/2,y:y+h/2,w,h,d:rand(0.18,0.3),c:pick(cols)});
+      x+=w+0.02; }
+  }
+  const inst=new THREE.InstancedMesh(G.unit,M.shelfBox,items.length);
+  const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), col=new THREE.Color();
+  items.forEach((b,i)=>{ m4.compose(new THREE.Vector3(b.x,b.y,-8.74),q,new THREE.Vector3(b.w,b.h,b.d)); inst.setMatrixAt(i,m4); inst.setColorAt(i,col.setHex(b.c)); });
+  inst.instanceMatrix.needsUpdate=true; inst.instanceColor.needsUpdate=true; inst.castShadow=true; inst.receiveShadow=true;
+  scene.add(inst);
+}
+box(0.12,2.5,2.3,M.panel,-6.06,1.25,-7.85); box(0.12,2.5,2.3,M.panel,6.06,1.25,-7.85);
+box(12,0.012,0.07,M.yellow,0,0.006,-5.5,scene,false,true);
+
+/* ---------- queue display board ---------- */
+const board=makeCanvasTex(1024,384);
+box(5.8,2.3,0.06,M.dark,0,3.75,-8.93,scene,false);
+const glowMat=new THREE.MeshBasicMaterial({color:0x5ee6d0,transparent:true,opacity:0,toneMapped:false,depthWrite:false});
+const glow=new THREE.Mesh(new THREE.PlaneGeometry(6.2,2.7),glowMat); glow.position.set(0,3.75,-8.965); scene.add(glow);
+const boardMesh=new THREE.Mesh(new THREE.PlaneGeometry(5.6,2.1),screenMat(board.tex)); boardMesh.position.set(0,3.75,-8.89); scene.add(boardMesh);
+
+/* ---------- counters ---------- */
+/* ช่องรับยาสร้างใหม่ได้ตามจำนวน/ชื่อช่อง (โหมดข้อมูลจริงใช้ counter_name ที่เรียกคิววันนี้) · กว้างรวมไม่เกิน 12 ม. (แนวชั้นยา) */
+const MAX_COUNTERS=6, SIM_NAMES=['ช่อง 1','ช่อง 2','ช่อง 3','ช่อง 4'];
+let counters=[];
+function buildCounters(names){
+  for(const c of counters){ scene.remove(c.g); scene.remove(c.ph.root); c.sign.tex.dispose(); }
+  const n=names.length, sp=Math.min(3,12/n);
+  counters=names.map((name,i)=>makeCounter(name,i,(i-(n-1)/2)*sp,sp/3));
+  counters.forEach(c=>{
+    const ph=new Walker({shirt:M.coat,pants:PANTS[0],skin:pick(SKINS),hair:pick(HAIRS),mask:Math.random()<0.5},1.0);
+    ph.speed=1.6; ph.root.visible=false; ph.root.position.set(-5.6,0,-8.75);
+    box(0.08,0.05,0.01,M.teal,0.1,1.36,0.15,ph.body,false,false);
+    c.ph=ph;
+  });
+  counters.forEach(c=>refreshCounter(c));
+}
+function makeCounter(name,i,x,k){
+  const g=new THREE.Group(); g.position.set(x,0,0); g.scale.x=k; scene.add(g);
+  box(2.96,1.06,0.7,M.panel,0,0.53,-7.0,g);
+  box(3.0,0.07,0.9,M.wood,0,1.095,-6.98,g);
+  box(0.08,1.32,0.08,M.metal,-1.46,1.79,-7.05,g); box(0.08,1.32,0.08,M.metal,1.46,1.79,-7.05,g);
+  box(3.0,0.1,0.12,M.navy,0,2.45,-7.05,g);
+  const glass=new THREE.Mesh(boxGeo(2.84,1.0,0.03),M.glass); glass.position.set(0,1.85,-7.05); g.add(glass);
+  box(1.2,0.62,0.05,M.navy,0,2.8,-7.07,g,false);
+  const sign=makeCanvasTex(256,128);
+  const sm=new THREE.Mesh(new THREE.PlaneGeometry(1.1,0.55),screenMat(sign.tex)); sm.position.set(0,2.8,-7.04); g.add(sm);
+  sm.scale.x=Math.min(1,k*1.35)/k;                                  // ช่องแคบลง ป้ายไม่บีบตาม
+  const light=new THREE.Mesh(G.lamp,new THREE.MeshStandardMaterial({color:0x222222,emissive:0xe63946,emissiveIntensity:1.5}));
+  light.position.set(0.72,2.8,-7.02); light.scale.x=1/k; g.add(light);
+  box(1.3,0.01,0.6,M.spot,0,0.005,-6.15,g,false,true);
+  return {idx:i,x,name,g,sign,light,open:false,closing:false,busy:null,readyAt:0,ph:null};
+}
+
+/* ---------- kiosk ---------- */
+const kiosk=new THREE.Group(); kiosk.position.set(-9.85,0,2.5); kiosk.rotation.y=Math.PI/2; scene.add(kiosk);
+box(0.6,1.0,0.45,M.kiosk,0,0.5,0,kiosk);
+box(0.7,0.06,0.5,M.dark,0,1.02,0,kiosk);
+const kHead=new THREE.Group(); kHead.position.set(0,1.38,0.02); kHead.rotation.x=-0.25; kiosk.add(kHead);
+box(0.66,0.62,0.14,M.kiosk,0,0,0,kHead);
+const kScr=makeCanvasTex(336,300);
+const kScreen=new THREE.Mesh(new THREE.PlaneGeometry(0.56,0.5),screenMat(kScr.tex)); kScreen.position.z=0.072; kHead.add(kScreen);
+box(0.3,0.04,0.06,M.dark,0.08,0.88,0.23,kiosk,false);
+const kTop=makeCanvasTex(256,72);
+kTop.ctx.fillStyle='#e76f51'; rr(kTop.ctx,0,0,256,72,16); kTop.ctx.fill(); kTop.ctx.fillStyle='#fff';
+kTop.ctx.textAlign='center'; kTop.ctx.textBaseline='middle'; kTop.ctx.font=`bold 40px ${FONT}`; kTop.ctx.fillText('บัตรคิว',128,38); kTop.tex.needsUpdate=true;
+const kTopM=new THREE.Mesh(new THREE.PlaneGeometry(0.66,0.19),screenMat(kTop.tex)); kTopM.position.set(0,1.82,0.03); kiosk.add(kTopM);
+box(0.66,0.22,0.04,M.dark,0,1.82,0.0,kiosk,false);
+const kPaper=new THREE.Mesh(G.slip,M.paper); kPaper.position.set(0.08,0.88,0.2); kPaper.visible=false; kiosk.add(kPaper);
+
+/* ---------- benches & seats ---------- */
+/* ผู้ใช้ขอเพิ่มเก้าอี้ (27/11/2569): 3 แถว → 6 แถว ห่างกัน 2.2 ม. (เดิม 2.5) = 72 ที่นั่ง · แถวหน้าสุดเท่าเดิม ไม่ล้ำเส้นรอหน้าช่อง */
+const ROWS=[-2.5,-0.3,1.9,4.1,6.3,8.5], BLOCKS=[-3.625,3.625];
+const SEATS=[];
+ROWS.forEach((rz,ri)=>BLOCKS.forEach(bx=>{
+  const b=new THREE.Group(); b.position.set(bx,0,rz); scene.add(b);
+  box(5.7,0.07,0.5,M.woodBench,0,0.45,0,b);
+  const back=box(5.7,0.42,0.05,M.woodBench,0,0.8,0.26,b); back.rotation.x=0.12;
+  for(const lx of [-2.6,0,2.6]){ box(0.06,0.42,0.44,M.metal,lx,0.21,0,b); box(0.06,0.5,0.05,M.metal,lx,0.72,0.24,b,false); }
+  for(let i=0;i<6;i++) SEATS.push({x:bx-2.375+i*0.95,z:rz,lane:rz-0.9,row:ri,occ:null});
+}));
+/* plants */
+for(const [px,pz] of [[-11.2,-8.2],[11.2,-8.2],[-11.2,8.3],[11.2,8.3],[-7.6,-8.4]]){
+  const pot=new THREE.Mesh(G.pot,M.pot); pot.position.set(px,0.275,pz); pot.castShadow=true; scene.add(pot);
+  for(let k=0;k<3;k++){ const l=new THREE.Mesh(G.leaf,M.leaf); l.position.set(px+rand(-0.15,0.15),0.85+k*0.35,pz+rand(-0.15,0.15)); l.scale.setScalar(1-k*0.22); l.castShadow=true; scene.add(l); }
+}
+
+/* ---------- people ---------- */
+function makePerson(st){
+  const root=new THREE.Group(), body=new THREE.Group(); root.add(body);
+  const legs=[], arms=[];
+  for(const s of [-1,1]){
+    const hip=new THREE.Group(); hip.position.set(0.1*s,0.88,0);
+    const th=new THREE.Mesh(G.thigh,st.pants); th.castShadow=true; hip.add(th);
+    const knee=new THREE.Group(); knee.position.y=-0.44; hip.add(knee);
+    const sh=new THREE.Mesh(G.shin,st.pants); sh.castShadow=true; knee.add(sh);
+    body.add(hip); legs.push({hip,knee});
+  }
+  const torso=new THREE.Mesh(G.torso,st.shirt); torso.position.y=1.2; torso.scale.set(1,1,0.72); torso.castShadow=true; body.add(torso);
+  const head=new THREE.Mesh(G.head,st.skin); head.position.y=1.74; head.castShadow=true; body.add(head);
+  const hair=new THREE.Mesh(G.hair,st.hair); hair.position.set(0,0.02,-0.015); head.add(hair);
+  if(st.mask){ const m=new THREE.Mesh(G.mask,M.mask); m.position.set(0,-0.04,0.12); head.add(m); }
+  for(const s of [-1,1]){
+    const sh=new THREE.Group(); sh.position.set(0.27*s,1.47,0);
+    sh.add(new THREE.Mesh(G.arm,st.shirt));
+    const hd=new THREE.Mesh(G.hand,st.skin); hd.position.y=-0.57; sh.add(hd);
+    body.add(sh); arms.push(sh);
+  }
+  return {root,body,legs,arms,head};
+}
+
+class Walker{
+  constructor(style,scale=1){
+    Object.assign(this,makePerson(style));
+    this.root.scale.setScalar(scale);
+    this.path=[]; this.onArrive=null; this.speed=1.3;
+    this.heading=0; this.targetHeading=0; this.phase=Math.random()*6; this.walkAmp=0;
+    this.sitting=false; this.sitT=0; this.armR=0; this.armRT=0; this.armL=0; this.armLT=0;
+    this.timers=[]; this.talking=false; this.talkT=0;
+    scene.add(this.root);
+  }
+  go(pts,cb){ this.path=pts.map(p=>new THREE.Vector3(p[0],0,p[1])); this.onArrive=cb||null; }
+  later(t,fn){ this.timers.push({t,fn}); }
+  update(dt){
+    for(let i=this.timers.length-1;i>=0;i--){ const tm=this.timers[i]; tm.t-=dt; if(tm.t<=0){ this.timers.splice(i,1); tm.fn(); } }
+    let moving=false;
+    if(this.path.length){
+      const pos=this.root.position, tgt=this.path[0];
+      const dx=tgt.x-pos.x, dz=tgt.z-pos.z, d=Math.hypot(dx,dz), step=this.speed*dt;
+      if(d>1e-4) this.targetHeading=Math.atan2(dx,dz);
+      if(d<=step){ pos.x=tgt.x; pos.z=tgt.z; this.path.shift();
+        if(!this.path.length){ const cb=this.onArrive; this.onArrive=null; cb&&cb(); } }
+      else { pos.x+=dx/d*step; pos.z+=dz/d*step; }
+      moving=true;
+    }
+    this.walkAmp=lerp(this.walkAmp,moving?1:0,1-Math.exp(-dt*8));
+    if(moving) this.phase+=dt*this.speed*5.2;
+    this.heading=angleLerp(this.heading,this.targetHeading,1-Math.exp(-dt*9));
+    this.root.rotation.y=this.heading;
+    this.sitT=clamp(this.sitT+(this.sitting?1:-1)*dt/0.7,0,1);
+    const s=easeInOut(this.sitT), sw=Math.sin(this.phase)*this.walkAmp;
+    for(let i=0;i<2;i++){
+      const h=(i?sw:-sw)*0.5, L=this.legs[i];
+      L.hip.rotation.x=lerp(h,-Math.PI/2,s);
+      L.knee.rotation.x=lerp(Math.max(0,h)*1.4,Math.PI/2,s);
+    }
+    this.body.position.y=-0.4*s+Math.abs(Math.cos(this.phase))*0.035*this.walkAmp;
+    const f=1-Math.exp(-dt*7);
+    this.armR=lerp(this.armR,this.armRT,f); this.armL=lerp(this.armL,this.armLT,f);
+    this.arms[0].rotation.x=sw*0.45*(1-s)-0.35*s+this.armL;
+    this.arms[1].rotation.x=-sw*0.45*(1-s)-0.35*s+this.armR;
+    this.talkT+=dt;
+    this.head.rotation.x=this.talking?Math.sin(this.talkT*5)*0.12:lerp(this.head.rotation.x,0,f);
+  }
+}
+
+class Patient extends Walker{
+  constructor(){
+    const elderly=Math.random()<0.25;
+    super({shirt:pick(SHIRTS),pants:pick(PANTS),skin:pick(SKINS),hair:elderly?HAIR_GRAY:pick(HAIRS),mask:Math.random()<0.35},rand(0.92,1.06));
+    this.speed=(elderly?0.95:1.3)*rand(0.9,1.1);
+    this.state='enter'; this.slot=-1; this.pressing=false; this.dead=false;
+    this.seat=null; this.counter=null; this.ticket=null; this.label=null; this.bag=null;
+    this.root.position.set(-14.5,0,6+rand(-0.4,0.4));
+    this.heading=this.targetHeading=Math.PI/2;
+  }
+}
+
+/* tag sprite above patient */
+function makeTag(){
+  const t=makeCanvasTex(256,96);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t.tex,depthWrite:false,toneMapped:false}));
+  sp.scale.set(0.82,0.31,1); sp.userData=t; return sp;
+}
+function drawTag(sp,text,bg,fg){
+  const {ctx,tex}=sp.userData;
+  ctx.clearRect(0,0,256,96); rr(ctx,6,6,244,84,24); ctx.fillStyle=bg; ctx.fill();
+  ctx.lineWidth=5; ctx.strokeStyle='rgba(255,255,255,.95)'; ctx.stroke();
+  ctx.fillStyle=fg; ctx.textAlign='center'; ctx.textBaseline='middle'; fitFont(ctx,text,220,50); ctx.fillText(text,128,51);
+  tex.needsUpdate=true;
+}
+function makeBag(){ const g=new THREE.Group(); const b=new THREE.Mesh(G.bag,M.paper); b.castShadow=true; g.add(b); g.add(new THREE.Mesh(G.stripe,M.green)); return g; }
+
+/* ---------- tweens ---------- */
+const tweens=[];
+function tween(dur,fn,ease=easeInOut,done){ const tw={t:0,dur,fn,ease,done}; tweens.push(tw); fn(0); return tw; }
+function updateTweens(dt){
+  for(let i=tweens.length-1;i>=0;i--){ const tw=tweens[i]; tw.t+=dt; const k=Math.min(1,tw.t/tw.dur); tw.fn(tw.ease(k));
+    if(k>=1){ tweens.splice(i,1); tw.done&&tw.done(); } }
+}
+
+/* ---------- simulation state ---------- */
+let simTime=0, playing=true, speed=1, ticketCounter=0, desiredOpen=2;
+let patients=[];
+const kioskQueue=[], waiting=[], lastCalls=[];
+const stats={issued:0,served:0,other:0,home:0,waitSum:0,waitN:0,waitMax:0};
+/* โหมดข้อมูลจริง: live = sys_id → {p,row,called} · liveCalls = คิวที่ HOSxP เรียกแล้วรอเดินไปช่อง (ดู liveDispatch) */
+let MODE='sim', kioskLast='', liveWaitN=0;
+const live=new Map(), liveCalls=[];
+const clockStr=()=>{ if(MODE==='live'){ const d=new Date(); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} น.`; }
+  const m=Math.floor(simTime)+480; return `${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')} น.`; };
+
+function drawBoard(){
+  const x=board.ctx, W=1024, H=384;
+  const gr=x.createLinearGradient(0,0,0,H); gr.addColorStop(0,'#0e2b44'); gr.addColorStop(1,'#0a1f31');
+  x.fillStyle=gr; x.fillRect(0,0,W,H);
+  x.fillStyle='#14506b'; x.fillRect(0,0,W,58);
+  x.textBaseline='middle'; x.fillStyle='#fff'; x.textAlign='left'; x.font=`bold 32px ${FONT}`; x.fillText('ห้องยา • เรียกคิวรับยา',26,30);
+  x.textAlign='right'; x.font=`bold 30px ${FONT}`; x.fillStyle='#bfe3ff'; x.fillText(clockStr(),W-26,30);
+  x.fillStyle='#103656'; rr(x,22,74,540,292,20); x.fill();
+  x.textAlign='center'; x.fillStyle='#bfe3ff'; x.font=`32px ${FONT}`; x.fillText('เชิญหมายเลข',292,112);
+  const lc=lastCalls[0];
+  x.fillStyle='#ffd166'; x.font=`bold 124px ${FONT}`; x.fillText(lc?lc.code:'—',292,210);
+  x.fillStyle='#7ae582'; x.font=`bold 50px ${FONT}`; x.fillText(lc?`ที่${lc.name}`:'กรุณารอสักครู่',292,312);
+  const rh=Math.min(62,262/Math.max(1,counters.length));
+  counters.forEach((c,i)=>{
+    const y=74+i*rh;
+    x.fillStyle=c.open?'#15466a':'#1c2b38'; rr(x,580,y,422,rh-10,12); x.fill();
+    x.textAlign='left'; x.fillStyle='#fff'; x.font=`bold ${Math.round(rh*0.48)}px ${FONT}`; x.fillText(c.name,600,y+(rh-10)/2+1);
+    x.textAlign='right';
+    let txt, col;
+    if(!c.open){ txt='ปิด'; col='#6c7a86'; } else if(c.busy){ txt=c.busy.code; col='#ffffff'; } else if(c.closing){ txt='กำลังปิด'; col='#ffb703'; } else { txt='ว่าง'; col='#7ae582'; }
+    if(c.open && c.closing && c.busy) col='#ffb703';
+    x.fillStyle=col; x.font=`bold ${Math.round(rh*0.5)}px ${FONT}`; x.fillText(txt,984,y+(rh-10)/2+1);
+  });
+  x.textAlign='center'; x.fillStyle='#bfe3ff'; x.font=`24px ${FONT}`;
+  if(MODE==='live') x.fillText(`รอเรียกคิว ${liveWaitN} คน`,791,352);
+  else x.fillText(`รอคิว ${waiting.length} คน • คิวถัดไป ${waiting[0]?waiting[0].code:'—'}`,791,346);
+  board.tex.needsUpdate=true;
+}
+function drawKiosk(){
+  const x=kScr.ctx, W=336, H=300;
+  x.fillStyle='#eaf6f8'; x.fillRect(0,0,W,H);
+  x.fillStyle='#1f7a8c'; x.fillRect(0,0,W,64);
+  x.textAlign='center'; x.textBaseline='middle';
+  x.fillStyle='#fff'; x.font=`bold 34px ${FONT}`; x.fillText('ห้องยา',W/2,34);
+  x.fillStyle='#e76f51'; rr(x,36,84,W-72,96,22); x.fill();
+  x.fillStyle='#fff'; fitFont(x,'กดรับบัตรคิว',W-100,38); x.fillText('กดรับบัตรคิว',W/2,134);
+  x.fillStyle='#12313f'; x.font=`26px ${FONT}`; x.fillText('คิวล่าสุด',W/2,212);
+  x.font=`bold 46px ${FONT}`; x.fillText(MODE==='live'?(kioskLast||'—'):ticketCounter?fmt(ticketCounter):'—',W/2,260);
+  kScr.tex.needsUpdate=true;
+}
+function refreshCounter(c){
+  const x=c.sign.ctx, W=256, H=128;
+  const st=!c.open?'closed':c.closing?'closing':'open';
+  x.fillStyle=st==='open'?'#1f7a8c':st==='closing'?'#b5651d':'#5c677d'; x.fillRect(0,0,W,H);
+  x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle';
+  fitFont(x,c.name,236,56); x.fillText(c.name,W/2,46);
+  const sub=st==='closed'?'ปิดให้บริการ':st==='closing'?'กำลังปิดช่อง':c.busy?`บริการ ${c.busy.code}`:'เปิดให้บริการ';
+  fitFont(x,sub,230,30); x.fillText(sub,W/2,100);
+  c.sign.tex.needsUpdate=true;
+  const hex=st==='open'?0x3ddc84:st==='closing'?0xffb703:0xe63946;
+  c.light.material.emissive.setHex(hex); c.light.material.color.setHex(hex);
+  drawBoard();
+}
+
+/* ---------- pharmacists (สร้างพร้อมช่องใน buildCounters) ---------- */
+function openCounter(c,instant){
+  if(c.open){ if(c.closing){ c.closing=false; refreshCounter(c); } return; }
+  c.open=true; c.closing=false;
+  const ph=c.ph;
+  if(instant){ ph.root.visible=true; ph.root.position.set(c.x,0,-7.85); ph.heading=ph.targetHeading=0; ph.path=[]; c.readyAt=simTime+1.2; }
+  else {
+    c.readyAt=Infinity;
+    const p=ph.root.position;
+    if(!ph.root.visible){ ph.root.visible=true; p.set(-5.6,0,-8.75); ph.go([[-5.6,-8.2],[c.x,-8.2],[c.x,-7.85]],arrived); }
+    else ph.go([[p.x,-8.2],[c.x,-8.2],[c.x,-7.85]],arrived);
+    function arrived(){ ph.targetHeading=0; ph.armRT=-2.3; ph.later(0.9,()=>ph.armRT=0); c.readyAt=simTime+0.6; }
+  }
+  refreshCounter(c);
+}
+function finishClose(c){
+  c.open=false; c.closing=false; const ph=c.ph; ph.talking=false;
+  ph.go([[ph.root.position.x,-8.2],[-5.6,-8.2],[-5.6,-8.85]],()=>{ if(!c.open) ph.root.visible=false; });
+  refreshCounter(c);
+}
+function closeCounter(c){ if(!c.open) return; if(c.busy){ c.closing=true; refreshCounter(c); } else finishClose(c); }
+function setOpen(n,instant){
+  desiredOpen=clamp(n,1,counters.length);
+  counters.forEach((c,i)=>i<desiredOpen?openCounter(c,instant):closeCounter(c));
+  updateCounterUI();
+}
+
+/* ---------- patient flow ---------- */
+const kioskSlot=i=>[-9.05,2.5+i*0.8];
+function spawnPatient(){
+  const p=new Patient(); patients.push(p);
+  p.go([[-10.6,p.root.position.z]],()=>{ p.state='kiosk'; kioskQueue.push(p); });
+}
+function updateKiosk(){
+  kioskQueue.forEach((p,i)=>{
+    if(p.slot!==i){ p.slot=i; p.go([kioskSlot(i)]); }
+    if(i===0 && !p.path.length && !p.pressing){ p.pressing=true; pressKiosk(p); }
+  });
+}
+function pressKiosk(p){
+  p.targetHeading=-Math.PI/2; p.armRT=-1.25;
+  p.later(0.5,()=>{ kPaper.visible=true; tween(0.9,k=>kPaper.position.z=lerp(0.2,0.34,k)); });
+  p.later(0.65,()=>p.armRT=-0.2);
+  p.later(1.5,()=>p.armRT=-0.95);
+  p.later(1.9,()=>{ kPaper.visible=false; issueTicket(p); p.armRT=-0.3; kioskQueue.shift(); goSeat(p); });
+}
+function issueTicket(p){
+  if(p.live) kioskLast=p.code;                                     // ข้อมูลจริง: เลขคิวมาจาก app_queue_opd.display
+  else { p.num=++ticketCounter; p.code=fmt(p.num); stats.issued++; }
+  p.ticketTime=simTime;
+  p.ticket=new THREE.Mesh(G.ticket,M.paper); p.ticket.position.set(0,-0.62,0.05); p.arms[1].add(p.ticket);
+  p.label=makeTag(); p.tagKey=''; if(p.live) liveTag(p); else drawTag(p.label,p.code,'#f4a261','#1d1d1d');
+  p.label.position.y=2.15; p.body.add(p.label);
+  waiting.push(p); p.state='toSeat'; drawKiosk(); drawBoard();
+}
+/* ที่ยืนรอเมื่อเก้าอี้เต็ม: ข้างผนังซ้าย (หลังตู้บัตรคิว) และข้างผนังขวาระหว่างประตูสองบาน — ไม่ขวางทางเดินไปช่อง/ทางออก (x 9.4) */
+const STANDS=[];
+for(let z=-5.6;z<=1.3;z+=0.75) for(const x of [-11.3,-10.55,-9.8]) STANDS.push({x,z,occ:null});
+for(let z=-1.3;z<=3.5;z+=0.75) for(const x of [10.45,11.2]) STANDS.push({x,z,occ:null});
+STANDS.sort((a,b)=>Math.abs(a.z+1)-Math.abs(b.z+1)+(Math.abs(a.x)-Math.abs(b.x))*0.3);
+function takeStand(p){ const s=STANDS.find(s=>!s.occ); if(s){ s.occ=p; p.stand=s; return [s.x,s.z]; } return [rand(-11.2,-9.8),rand(-5.5,1.2)]; }
+function freeSpot(p){ if(p.seat){ p.seat.occ=null; p.seat=null; } if(p.stand){ p.stand.occ=null; p.stand=null; } }
+function pickSeat(){
+  let best=null, bs=Infinity;
+  for(const s of SEATS){ if(s.occ) continue; const sc=s.row*2+Math.random()*2.5+Math.abs(s.x)*0.05; if(sc<bs){ bs=sc; best=s; } }
+  return best;
+}
+function goSeat(p){
+  const seat=pickSeat();
+  if(!seat){
+    if(p.live){ const s=takeStand(p), pz=p.root.position.z;
+      const way=s[0]>0?[[-7.6,pz],[-7.6,-4.7],[9.4,-4.7],[9.4,s[1]],s]:[[-9.05,pz],[-9.05,s[1]],s];   // ฝั่งขวาเดินอ้อมหน้าแถวม้านั่ง
+      p.go(way,()=>{ if(p.state==='toSeat'){ p.state='seated'; p.targetHeading=Math.PI; } }); return; }
+    p.go([[-8.7,-1+Math.random()*2]],()=>{ if(p.state==='toSeat'){ p.state='seated'; p.targetHeading=Math.PI; } }); return;
+  }
+  seat.occ=p; p.seat=seat;
+  p.go([[-7.6,seat.lane],[seat.x,seat.lane],[seat.x,seat.z+0.02]],()=>{
+    if(p.state!=='toSeat') return; p.state='seated'; p.targetHeading=Math.PI; p.sitting=true;
+  });
+}
+const nearestAisle=x=>[-7.6,0,7.6].reduce((a,b)=>Math.abs(b-x)<Math.abs(a-x)?b:a);
+function dispatch(){
+  for(const c of counters){
+    if(c.open && !c.closing && !c.busy && simTime>=c.readyAt && waiting.length) callPatient(waiting.shift(),c);
+  }
+}
+function callPatient(p,c){
+  c.busy=p; p.counter=c; p.state='called';
+  if(!p.live){ const w=simTime-p.ticketTime; stats.waitSum+=w; stats.waitN++; stats.waitMax=Math.max(stats.waitMax,w); }
+  lastCalls.unshift({code:p.code,counter:c.idx,name:c.name}); lastCalls.length=Math.min(lastCalls.length,4);
+  refreshCounter(c);
+  showToast(p.code,c.name);
+  drawTag(p.label,`${p.code} → ${c.name}`,'#2a9d8f','#ffffff');
+  tween(1.8,k=>glowMat.opacity=Math.abs(Math.sin(k*Math.PI*3))*0.85,t=>t,()=>glowMat.opacity=0);
+  tween(1.6,k=>c.light.material.emissiveIntensity=1.5+3*Math.abs(Math.sin(k*Math.PI*4)),t=>t,()=>c.light.material.emissiveIntensity=1.5);
+  c.ph.armRT=-2.5; c.ph.later(1.1,()=>c.ph.armRT=0);
+  const route=()=>{
+    if(p.dead) return;
+    const pos=p.root.position, lane=p.seat?p.seat.lane:pos.z, aisle=nearestAisle(pos.x);
+    freeSpot(p);
+    p.state='toCounter';
+    p.go([[pos.x,lane],[aisle,lane],[aisle,-4.7],[c.x,-6.15]],()=>arriveCounter(p,c));
+  };
+  if(p.sitting||p.sitT>0){ p.sitting=false; p.path=[]; p.later(0.75,route); } else route();
+}
+function arriveCounter(p,c){
+  p.state='serving'; p.targetHeading=Math.PI;
+  const ph=c.ph, T=rand(5,7.5);
+  p.later(0.2,()=>p.armRT=-1.35);
+  ph.later(0.3,()=>ph.armRT=-1.2);
+  p.later(0.9,()=>{ if(p.ticket){ p.ticket.removeFromParent(); p.ticket=null; } p.armRT=0; });
+  ph.later(1.0,()=>{ ph.armRT=0; ph.targetHeading=Math.PI; });
+  const bag=makeBag(); bag.visible=false; scene.add(bag); p.bag=bag;
+  const shelf=new THREE.Vector3(c.x+rand(-0.9,0.9),1.6,-8.55), hand=new THREE.Vector3(c.x+0.15,1.3,-7.5), front=new THREE.Vector3(c.x,1.19,-6.78);
+  ph.later(1.7,()=>{ bag.visible=true; ph.armRT=-1.0;
+    tween(0.6,k=>{ bag.position.lerpVectors(shelf,hand,k); bag.position.y+=Math.sin(k*Math.PI)*0.1; }); });
+  ph.later(2.1,()=>ph.targetHeading=0);
+  ph.later(2.6,()=>{ ph.armRT=-1.3;
+    tween(0.9,k=>{ bag.position.lerpVectors(hand,front,k); bag.position.y+=Math.sin(k*Math.PI)*0.12; }); });
+  ph.later(3.5,()=>{ ph.armRT=0; ph.talking=true; });
+  p.later(T-0.9,()=>p.armLT=-1.2);
+  p.later(T-0.4,()=>{ ph.talking=false; p.arms[0].add(bag); bag.position.set(0,-0.68,0.03); bag.rotation.set(0,0,0); p.armLT=0; });
+  p.later(T,()=>leaveCounter(p,c));
+}
+function leaveCounter(p,c){
+  /* ข้อมูลจริงไม่มีว่าไปจุดไหนต่อ → ออกทางกลับบ้าน/ทางออกทุกคน */
+  const other=!p.live&&Math.random()<0.35;
+  if(!p.live){ stats.served++; if(other) stats.other++; else stats.home++; }
+  drawTag(p.label,p.live?`${p.code} รับยาแล้ว`:other?'ไปจุดบริการอื่น':'กลับบ้าน',other?'#457b9d':'#52b788','#ffffff');
+  p.state='leaving'; c.busy=null; c.readyAt=simTime+0.7;
+  if(c.closing) finishClose(c); else refreshCounter(c);
+  const ez=other?-3:5;
+  p.go([[c.x,-5.4],[9.4,-4.4],[9.4,ez],[12.6,ez],[14.8,ez]],()=>removePatient(p));
+}
+function removePatient(p){
+  p.dead=true; scene.remove(p.root);
+  if(p.label){ p.label.material.map.dispose(); p.label.material.dispose(); }
+}
+
+/* arrivals: looping 30 s timeline */
+const CYCLE=30, ARRIVALS=[0.4,4.1,7.6,11.2,15.0,18.4,22.1,26.0];
+function trySpawn(){
+  const entering=patients.filter(p=>p.state==='enter').length;
+  if(waiting.length+kioskQueue.length+entering<SEATS.length-2 && patients.length<48) spawnPatient();
+}
+function stepArrivals(prev,now){
+  const c0=Math.floor(prev/CYCLE), c1=Math.floor(now/CYCLE);
+  for(let c=c0;c<=c1;c++) for(const a of ARRIVALS){ const t=c*CYCLE+a; if(t>prev && t<=now) trySpawn(); }
+}
+
+/* initial scene */
+function seatNow(p){
+  const seat=pickSeat();
+  if(seat){ seat.occ=p; p.seat=seat; p.root.position.set(seat.x,0,seat.z+0.02); p.sitting=true; p.sitT=1; }
+  else { const s=takeStand(p); p.root.position.set(s[0],0,s[1]); }
+  p.heading=p.targetHeading=Math.PI; p.state='seated'; p.armRT=0;
+}
+function seedSim(){
+  buildCounters(SIM_NAMES); setOpen(2,true);
+  for(let i=0;i<6;i++){ const p=new Patient(); patients.push(p); issueTicket(p); p.ticketTime=-(6-i)*2.5; seatNow(p); }
+  drawKiosk(); drawBoard();
+}
+/* ล้างคนไข้/คิวทั้งหมดในฉาก (สลับโหมดจำลอง ↔ ข้อมูลจริง) */
+function clearScene(){
+  for(const p of patients){ removePatient(p); if(p.bag&&p.bag.parent===scene) scene.remove(p.bag); }
+  patients=[]; waiting.length=0; kioskQueue.length=0; lastCalls.length=0; tweens.length=0; liveCalls.length=0; live.clear();
+  SEATS.forEach(s=>s.occ=null); STANDS.forEach(s=>s.occ=null); kPaper.visible=false; glowMat.opacity=0;
+  simTime=0; ticketCounter=0; kioskLast=''; Object.assign(stats,{issued:0,served:0,other:0,home:0,waitSum:0,waitN:0,waitMax:0});
+}
+seedSim();
+
+/* ---------- camera ---------- */
+const CAM0={az:0,el:0.66,dist:25,tx:0,ty:0.6,tz:0.4};                   // ถอยออกให้เห็นม้านั่ง 6 แถวครบ
+const cam={...CAM0};
+const TOUR=[
+  {t:0,...CAM0},
+  {t:6,az:-0.38,el:0.42,dist:14,tx:-6.5,ty:1,tz:2.5},
+  {t:12,az:0.12,el:0.7,dist:15,tx:0,ty:0.4,tz:0.2},
+  {t:18,az:0.18,el:0.3,dist:12,tx:0,ty:1.6,tz:-5.6},
+  {t:24,az:0.35,el:0.45,dist:14,tx:6.5,ty:1,tz:0.5},
+  {t:30,...CAM0}
+];
+const KEYS=['az','el','dist','tx','ty','tz'];
+let tourOn=true, tourTime=0;
+function tourAt(t){
+  t%=30; let i=0; while(i<TOUR.length-2 && t>=TOUR[i+1].t) i++;
+  const a=TOUR[i], b=TOUR[i+1], u=easeInOut((t-a.t)/(b.t-a.t)), o={};
+  for(const k of KEYS) o[k]=lerp(a[k],b[k],u); return o;
+}
+const viewScale=()=>{ const a=camera.aspect; return a<0.8?1.7:a<1.2?1.3:1; };
+function updateCamera(rdt){
+  if(tourOn){ const g=tourAt(tourTime), f=1-Math.exp(-rdt*2); for(const k of KEYS) cam[k]=lerp(cam[k],g[k],f); }
+  const d=cam.dist*viewScale(), ce=Math.cos(cam.el);
+  camera.position.set(cam.tx+d*Math.sin(cam.az)*ce, cam.ty+d*Math.sin(cam.el), cam.tz+d*Math.cos(cam.az)*ce);
+  camera.lookAt(cam.tx,cam.ty,cam.tz);
+}
+function setTour(on){ tourOn=on; $('tour').textContent=`🎥 กล้องอัตโนมัติ: ${on?'เปิด':'ปิด'}`; $('tour').classList.toggle('on',on); }
+function userTakeover(){ if(tourOn) setTour(false); }
+function resetView(){ cam.az=Math.atan2(Math.sin(cam.az),Math.cos(cam.az)); tourTime=0; setTour(true); }
+
+const pointers=new Map(); let pinchD=0;
+const pdist=()=>{ const [a,b]=[...pointers.values()]; return Math.hypot(a.x-b.x,a.y-b.y); };
+canvas.addEventListener('pointerdown',e=>{ canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(pointers.size===2) pinchD=pdist(); });
+canvas.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId)) return;
+  const pr=pointers.get(e.pointerId), dx=e.clientX-pr.x, dy=e.clientY-pr.y;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===1){ if(dx||dy){ userTakeover(); cam.az-=dx*0.006; cam.el=clamp(cam.el+dy*0.005,0.08,1.4); } }
+  else if(pointers.size===2){ const d=pdist(); if(pinchD>0 && d>0){ userTakeover(); cam.dist=clamp(cam.dist*pinchD/d,6,34); } pinchD=d; }
+});
+const endPtr=e=>{ pointers.delete(e.pointerId); if(pointers.size<2) pinchD=0; };
+canvas.addEventListener('pointerup',endPtr); canvas.addEventListener('pointercancel',endPtr);
+canvas.addEventListener('wheel',e=>{ e.preventDefault(); userTakeover(); cam.dist=clamp(cam.dist*Math.exp(e.deltaY*0.001),6,34); },{passive:false});
+canvas.addEventListener('dblclick',resetView);
+
+/* ---------- UI ---------- */
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setPlaying(v){
+  playing=v; $('play').textContent=v?'❚❚ หยุดชั่วคราว':'▶ เล่น';
+  if(v) $('prompt').hidden=true;
+}
+const togglePlay=()=>setPlaying(!playing);
+$('play').addEventListener('click',togglePlay);
+$('promptPlay').addEventListener('click',()=>setPlaying(true));
+$('reset').addEventListener('click',resetView);
+$('tour').addEventListener('click',()=>{ if(tourOn) setTour(false); else { cam.az=Math.atan2(Math.sin(cam.az),Math.cos(cam.az)); setTour(true); } });
+$('speed').addEventListener('input',e=>{ speed=parseFloat(e.target.value); $('speedVal').textContent=speed.toFixed(2)+'×'; });
+document.querySelectorAll('#seg button').forEach(b=>b.addEventListener('click',()=>setOpen(+b.dataset.n)));
+$('addC').addEventListener('click',()=>setOpen(desiredOpen+1));
+$('subC').addEventListener('click',()=>setOpen(desiredOpen-1));
+document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>b.blur()));
+addEventListener('keydown',e=>{
+  if(e.target&&e.target.tagName==='INPUT') return;
+  if(e.code==='Space'){ e.preventDefault(); togglePlay(); }
+  else if(MODE==='sim'&&/^Digit[1-4]$/.test(e.code)&&document.activeElement!==$('sidIn')) setOpen(+e.code.slice(5));
+});
+function updateCounterUI(){
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',+b.dataset.n===desiredOpen));
+  $('addC').disabled=desiredOpen>=counters.length; $('subC').disabled=desiredOpen<=1;
+}
+updateCounterUI(); setTour(true);
+
+let toastTimer=0;
+function showToast(code,n){
+  const t=$('toast'); t.innerHTML=`🔔 เชิญหมายเลข <span>${esc(code)}</span> ที่${esc(n)}`;
+  t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2800);
+}
+function updateStats(){
+  $('sClock').textContent=clockStr();
+  $('sIssued').textContent=stats.issued;
+  $('sWaiting').textContent=waiting.length;
+  const cnt=s=>patients.filter(p=>!p.dead && s.includes(p.state)).length;
+  const serving=cnt(['serving']), toC=cnt(['called','toCounter']);
+  $('sServing').textContent=serving+toC;
+  $('sServed').textContent=stats.served; $('sOther').textContent=stats.other; $('sHome').textContent=stats.home;
+  $('sAvg').textContent=stats.waitN?`${(stats.waitSum/stats.waitN).toFixed(1)} นาที`:'–';
+  $('sMax').textContent=stats.waitN?`${stats.waitMax.toFixed(1)} นาที`:'–';
+  if(MODE==='live'){ updateLiveStats(); return; }
+  $('sOpen').textContent=`${counters.filter(c=>c.open&&!c.closing).length}/${counters.length}`;
+  const used=SEATS.filter(s=>s.occ).length;
+  $('sSeats').textContent=`${used}/${SEATS.length}`; $('seatBar').style.width=(used/SEATS.length*100)+'%';
+  $('st1').textContent=cnt(['enter','kiosk']); $('st2').textContent=waiting.length;
+  $('st3').textContent=toC; $('st4').textContent=serving; $('st5').textContent=cnt(['leaving']);
+}
+
+/* =====================================================================
+   โหมดข้อมูลจริง (ผู้ใช้กำหนด 26/11/2569) — คิวห้องยาของวันนี้จาก HOSxP ผ่าน BMS Session (อ่านอย่างเดียว)
+   app_queue_opd: ออกคิว issued_at · เรียกคิว called_at + counter_name · display = เลขคิวบนบัตร
+   ตรวจสอบยา = rx_dispenser_detail.rx_dispenser_datetime แรกของ visit ที่ rx_dispenser_type_id = 3 (ผู้ตรวจ = officer)
+   ในฉาก: ยังไม่เรียก → นั่ง/ยืนรอ (ส้ม = รอตรวจสอบยา, ฟ้า = ตรวจยาแล้ว รอเรียก)
+          เรียกแล้ว → เดินไปช่องตาม counter_name แล้วรับยา/ออก · คนที่ถูกเรียกก่อนเปิดหน้าเกิน CALL_WIN นาทีไม่แสดง
+   ===================================================================== */
+const APP_NAME='BMS-PharmacyQueue3D', PASTEJSON_URL='https://hosxp.net/phapi/PasteJSON';
+const SID_PARAM='bms-session-id', LS_SID='phq3d.sid', LS_HOME_SID='bms3d.sid', LS_NAME='phq3d.showName';
+const TIMEOUT_MS=60000, URL_MAX=2000, EVERY_MS=15000, CALL_WIN=3, MAX_LIVE=140;
+const str=v=>(v==null?'':String(v).trim());
+const val=(row,key)=>row[key]??row[key.toUpperCase()];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function lsGet(k){ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
+/* เวลาจาก tunnel มาเป็น "2026-11-26T06:14:49" (PostgreSQL) หรือ "2026-11-26 06:14:49" */
+function parseDT(v){
+  const m=str(v).match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/); if(!m) return null;
+  const t=new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0)).getTime();
+  return Number.isFinite(t)?t:null;
+}
+const DB={conn:null,user:{},pg:false,db:'',hosp:'',mkt:'',busy:false,nextAt:0,err:'',at:0,rows:[],first:true,names:[],showName:lsGet(LS_NAME)==='1'};
+
+/* ---- เชื่อมต่อ (แบบเดียวกับแอป 3 มิติตัวอื่นในชุด) ----
+   เปิดผ่าน start.bat → ยิงผ่าน /proxy ของเครื่องตัวเอง เพราะ tunnel ไม่ตอบ CORS
+   เปิดจาก GitHub Pages (https) → ลอง direct / start.bat ในเครื่อง (localhost:8805) / API ในเครื่องของ HOSxP ตามลำดับ */
+const HOSTED=(location.protocol==='https:'&&!/(^|\.)hosxp\.net$/i.test(location.hostname))||/[?&]hosted=1(&|$)/.test(location.search);
+const LOCAL_PROXY=(()=>{ let p=''; try{ p=new URLSearchParams(location.search).get('proxy')||''; }catch(e){} if(p) lsSet('bms3d.proxy',p); return (p||lsGet('bms3d.proxy')||'http://localhost:8805').replace(/\/+$/,''); })();
+const NET={route:'',tunnel:'',direct:''};
+function proxied(u){
+  if(location.protocol==='file:'||/(^|\.)hosxp\.net$/i.test(location.hostname)) return u;
+  if(!HOSTED) return `${location.origin}/proxy?url=${encodeURIComponent(u)}`;
+  if(/^https:\/\/([\w-]+\.)?hosxp\.net\/phapi\//i.test(u)) return u;
+  if(NET.route==='local') return `${LOCAL_PROXY}/proxy?url=${encodeURIComponent(u)}`;
+  if(NET.route==='hosxp'&&NET.direct&&NET.tunnel&&u.startsWith(NET.tunnel)) return NET.direct+u.slice(NET.tunnel.length);
+  return u;
+}
+async function pickRoute(c){
+  if(!HOSTED) return true;
+  NET.tunnel=c.apiUrl; NET.direct=c.directUrl||'';
+  const test=`${c.apiUrl}/api/sql?sql=${encodeURIComponent('SELECT 1 AS x')}&app=${encodeURIComponent(APP_NAME)}`;
+  for(const rt of ['direct','local',...(NET.direct?['hosxp']:[])]){
+    NET.route=rt;
+    const r=await fetchJson(proxied(test),{Authorization:`Bearer ${c.authKey}`});
+    if(!r.network) return true;
+  }
+  NET.route=''; return false;
+}
+const HOSTED_HELP=()=>`เปิดจาก GitHub แล้วส่งคำสั่งไป HOSxP ไม่ได้ — tunnel ของโรงพยาบาลไม่ยอมให้เว็บอื่นเรียกตรง · เปิด start.bat ในเครื่องนี้ไว้ (ใช้เป็นทางผ่าน ${LOCAL_PROXY}) หรือเปิด HOSxP ในเครื่องนี้ แล้วเชื่อมต่อใหม่`;
+async function fetchJson(url,headers){
+  const ctrl=new AbortController(), tid=setTimeout(()=>ctrl.abort(),TIMEOUT_MS);
+  try{
+    const res=await fetch(url,{headers:{Accept:'application/json',...(headers||{})},signal:ctrl.signal});
+    const text=await res.text(); let json=null; try{ json=JSON.parse(text); }catch(e){}
+    if(!json||typeof json!=='object') return {MessageCode:res.ok?0:res.status,http:res.status,empty:!text.trim(),nonJson:true,Message:`HTTP ${res.status} (${text.trim()?'ตอบกลับไม่ใช่ JSON':'ตอบกลับว่าง'})`};
+    if(json.MessageCode==null) json.MessageCode=res.status; json.http=res.status; return json;
+  }catch(e){ return {MessageCode:0,Message:e.name==='AbortError'?'หมดเวลารอ (timeout)':'Network: '+e.message,network:true}; }
+  finally{ clearTimeout(tid); }
+}
+function extractConn(data){
+  const r=data.result||{}, ui=r.user_info||{};
+  const kv=(r.key_value&&typeof r.key_value==='object')?r.key_value:{};
+  const apiUrl=kv['hosxp.api_url']||ui['hosxp.api_url']||ui.bms_url||'';
+  const authKey=kv['hosxp.api_auth_key']||ui['hosxp.api_auth_key']||ui.bms_session_code||(typeof r.key_value==='string'?r.key_value:'');
+  const clean=String(apiUrl).replace(/\/+$/,'').replace(/\/api(\/sql)?$/i,'').replace(/\/+$/,'');
+  return {apiUrl:clean,authKey:String(authKey||''),user:ui,directUrl:String(ui.bms_direct_url||'').replace(/\/+$/,'')};
+}
+const isAuthErr=r=>!!r&&!r.network&&(r.MessageCode===401||/authoriz/i.test(String(r.Message||'')));
+const ok=r=>!!r&&r.MessageCode===200&&Array.isArray(r.data);
+function explain(r){
+  if(!r) return 'ไม่ทราบสาเหตุ';
+  if(r.network&&HOSTED) return HOSTED_HELP();
+  if(r.nonJson&&(r.http===404||r.http===502)) return `tunnel ของ HOSxP ไม่ตอบ (HTTP ${r.http}) — HOSxP ที่สร้าง session นี้อาจปิดไปแล้ว ให้เปิด HOSxP แล้วขอ session ID ใหม่`;
+  if(r.network) return location.protocol==='file:'
+    ?'ส่งคำสั่งไม่ได้ เพราะเปิดไฟล์ตรงจากดิสก์ — ใช้ start.bat แล้วเปิดผ่าน http://localhost'
+    :'ส่งคำสั่งไป HOSxP ไม่ได้ ('+r.Message+') — ให้เปิดผ่าน start.bat';
+  if(isAuthErr(r)) return `Session หมดอายุหรือไม่ถูกต้อง (${r.MessageCode}) — ขอ session ID ใหม่จาก HOSxP`;
+  return `${r.MessageCode}: ${r.Message||'ผิดพลาด'}`;
+}
+const BUSY_CODES=[409,501,503,504];
+const SQL_ERR_RE=/does not exist|doesn'?t exist|unknown (column|table|field)|no such (column|table)|syntax error|undefined (column|table|function)|ambiguous|validation/i;
+let sqlChain=Promise.resolve();
+function sql(text){ const job=()=>runSql(text); const p=sqlChain.then(job,job); sqlChain=p.catch(()=>{}); return p; }
+async function runSql(text){
+  if(!DB.conn) return {MessageCode:0,Message:'ยังไม่ได้เชื่อมต่อ'};
+  const s=text.replace(/\s+/g,' ').trim();
+  let target=`${DB.conn.apiUrl}/api/sql?sql=${encodeURIComponent(s)}&app=${encodeURIComponent(APP_NAME)}`;
+  if(DB.mkt) target+=`&marketplace-token=${encodeURIComponent(DB.mkt)}`;
+  if(target.length>URL_MAX) return {MessageCode:414,Message:`คำสั่งยาว ${target.length} ตัวอักษร เกินที่ tunnel รับได้`};
+  let r;
+  for(let a=0;;a++){
+    r=await fetchJson(proxied(target),{Authorization:`Bearer ${DB.conn.authKey}`});
+    const busy=!isAuthErr(r)&&!SQL_ERR_RE.test(String(r.Message||''))&&(r.empty||BUSY_CODES.includes(r.MessageCode)||BUSY_CODES.includes(r.http)||(r.network&&a<2));
+    if(!busy||a>=3) break;
+    await sleep(Math.min(1500,300*2**a)+Math.random()*150);
+  }
+  if(!ok(r)) console.warn(`[sql] ERR ${r.MessageCode} ${r.Message||''}\n${s}`);
+  if(isAuthErr(r)) sessionLost();
+  return r;
+}
+
+/* คำสั่งตามที่ผู้ใช้ให้มา (26/11/2569) — ตัดคอลัมน์นาทีออก คำนวณในเบราว์เซอร์แทน เพื่อให้ URL สั้นพอผ่าน tunnel
+   LOCALTIMESTAMP = เวลาเครื่องฐานข้อมูล ใช้นับนาทีรอ (นาฬิกาจอแสดงผลอาจไม่ตรง)
+   ppbh (ตรวจ 26/11/2569): id = เลขแถวไม่ซ้ำ · sys_id ซ้ำกันทั้งตาราง (5 ค่าใน 360 แถว) จึงใช้เป็นกุญแจไม่ได้
+   status = waiting / called / noshow (เรียกแล้วไม่มา, noshow_at) · counter_id = ช่องจริง — ชื่อช่องเปลี่ยนได้ ("ช่อง 1" / "ช่องบริการ 1" = id 1)
+   type_name = ประเภทคิว เช่น ไปการเงิน ยาน้อย / ไม่ผ่านการเงิน / ห้องยา ยามาก
+   ไม่ดึงชื่อผู้ตรวจสอบยา: tunnel ป้องกัน officer.officer_name (403 SENSITIVE_BLOCKED ต้องอนุมัติทีละคำสั่ง) → ใช้แค่เวลาตรวจ */
+const QUEUE_SQL=`SELECT o.id AS id, o.display AS q, o.vn AS vn, o.patient_name AS nm, o.issued_at AS it, o.type_name AS tn,
+ chk.check_at AS ct, o.called_at AS cl, o.counter_id AS ci, o.counter_name AS cn, o.status AS st, LOCALTIMESTAMP AS now
+FROM app_queue_opd o
+LEFT JOIN LATERAL (SELECT MIN(r.rx_dispenser_datetime) AS check_at FROM rx_dispenser_detail r
+ WHERE r.vn = o.vn AND r.rx_dispenser_type_id = 3) chk ON TRUE
+WHERE o.service_date = CURRENT_DATE ORDER BY o.issued_at LIMIT 3000`;
+
+function setInfo(t,bad){ const e=$('liveInfo'); e.textContent=t; e.style.color=bad?'#b23b3b':''; e.style.opacity=bad?1:''; }
+function showConn(msg,bad){ $('connMsg').textContent=msg||''; $('connMsg').style.color=bad?'#b23b3b':'#2a6f4f'; $('conn').hidden=false; setTimeout(()=>{ try{ $('sidIn').focus(); }catch(e){} },60); }
+function hideConn(){ $('conn').hidden=true; $('sidIn').value=''; }
+async function connect(sid){
+  setInfo('กำลังเชื่อมต่อ HOSxP…');
+  const fail=m=>{ setInfo('เชื่อมต่อไม่สำเร็จ — '+m,true); showConn(m,true); };
+  const data=await fetchJson(proxied(`${PASTEJSON_URL}?Action=GET&code=${encodeURIComponent(sid)}`));
+  if(data.MessageCode!==200){ fail(data.network?explain(data):data.nonJson?`hosxp.net ตอบกลับผิดรูปแบบ (HTTP ${data.MessageCode})`:`Session ใช้ไม่ได้: ${data.Message||data.MessageCode}`); return; }
+  const c=extractConn(data);
+  if(!c.apiUrl||!c.authKey){ fail('Session ถูกต้องแต่ไม่มี api_url / auth key สำหรับ /api/sql'); return; }
+  if(!(await pickRoute(c))){ fail(HOSTED_HELP()); return; }
+  DB.conn={apiUrl:c.apiUrl,authKey:c.authKey}; DB.user=c.user||{};
+  const v=await sql('SELECT version() AS v');
+  if(!ok(v)){ DB.conn=null; fail('เชื่อมต่อฐานข้อมูลไม่ได้: '+explain(v)); return; }
+  const ver=str(v.data[0]&&val(v.data[0],'v'));
+  DB.pg=ver?/postgre/i.test(ver):/postgre/i.test(str(DB.user.bms_database_type));
+  DB.db=str(DB.user.bms_database_name)||c.apiUrl.replace(/^https?:\/\//,'');
+  DB.hosp=str(DB.user.location)||DB.db;
+  if(!DB.pg){ DB.conn=null; fail('คำสั่งคิวห้องยาเขียนสำหรับ PostgreSQL (LATERAL / ARRAY_AGG) — ฐานข้อมูลนี้เป็น MySQL'); return; }
+  lsSet(LS_SID,sid); hideConn();
+  enterLive();
+}
+function sessionLost(){
+  if(!DB.conn) return;
+  DB.conn=null; lsDel(LS_SID);
+  setInfo('Session หมดอายุหรือถูกยกเลิก — วาง session ID ใหม่',true);
+  showConn('Session หมดอายุหรือถูกยกเลิก — วาง session ID ใหม่เพื่อแสดงข้อมูลต่อ',true);
+}
+
+/* ---- สลับโหมด ---- */
+function setModeUI(){
+  const lv=MODE==='live';
+  $('simCtl').hidden=lv; $('liveCtl').hidden=!lv; $('liveStats').hidden=!lv; $('simStats').hidden=lv;
+  $('toLive').classList.toggle('on',lv); $('toSim').classList.toggle('on',!lv);
+  $('btnName').textContent=`👁 แสดงชื่อ: ${DB.showName?'เปิด':'ปิด'}`;
+}
+function enterLive(){
+  MODE='live'; clearScene(); DB.first=true; DB.rows=[]; DB.names=[]; DB.nextAt=0;
+  buildCounters(['ช่อง 1','ช่อง 2']); setOpen(2,true);
+  speed=1; $('speed').value='1'; $('speedVal').textContent='1.00×';
+  setInfo(`${DB.hosp} · กำลังดึงคิวห้องยา…`); setModeUI(); drawKiosk(); drawBoard();
+  setPlaying(true);
+}
+function enterSim(){
+  MODE='sim'; clearScene(); seedSim(); setInfo(DB.conn?'โหมดจำลอง — กด "ข้อมูลจริง" เพื่อกลับไปดูคิวจริง':'โหมดจำลอง — ยังไม่ได้เชื่อม HOSxP'); setModeUI(); updateCounterUI();
+}
+
+/* ---- ดึงข้อมูล (setInterval แยกจากการวาด: แท็บที่ถูกซ่อนหยุด requestAnimationFrame แต่ข้อมูลยังเดิน) ---- */
+async function refresh(){
+  if(DB.busy||!DB.conn||MODE!=='live') return;
+  DB.busy=true;
+  try{
+    const r=await sql(QUEUE_SQL);
+    if(MODE!=='live') return;
+    if(!ok(r)){ DB.err=explain(r); setInfo('ดึงคิวไม่สำเร็จ — '+DB.err,true); return; }
+    DB.err=''; DB.at=Date.now();
+    let skew=0;                                                     // นาฬิกาฐานข้อมูล − นาฬิกาเครื่องนี้
+    const rows=r.data.map(x=>{
+      const o={id:str(val(x,'id')),q:str(val(x,'q')),vn:str(val(x,'vn')),nm:str(val(x,'nm')),it:parseDT(val(x,'it')),ct:parseDT(val(x,'ct')),
+        cb:str(val(x,'cb')),cl:parseDT(val(x,'cl')),ci:str(val(x,'ci')),cn:str(val(x,'cn')),st:str(val(x,'st')).toLowerCase(),tn:str(val(x,'tn'))};
+      o.ck=o.ci||o.cn;                                              // กุญแจช่อง: counter_id ก่อน (ชื่อช่องเปลี่ยนได้)
+      if(!o.id) o.id=o.vn+'|'+o.q;
+      return o;
+    });
+    const now0=r.data[0]?parseDT(val(r.data[0],'now')):null; if(now0) skew=now0-Date.now();
+    DB.skew=skew; DB.rows=rows;
+    reconcile(rows);
+    setInfo(`${DB.hosp} · คิวห้องยาวันนี้ ${rows.length} คิว · อัปเดต ${new Date().toTimeString().slice(0,8)}`+(rows.length>=3000?' (แสดง 3,000 คิวแรก)':''));
+  }finally{ DB.busy=false; DB.nextAt=Date.now()+EVERY_MS; }
+}
+const dbNow=()=>Date.now()+(DB.skew||0);
+const counterLabel=n=>{ const d=String(n).match(/\d+/); return d?`ช่อง ${+d[0]}`:String(n).slice(0,14)||'ช่อง ?'; };
+function counterIdx(ck){
+  const i=DB.names.indexOf(ck); if(i>=0) return i%counters.length;
+  let h=0; for(const ch of String(ck)) h=(h*31+ch.charCodeAt(0))>>>0; return h%counters.length;
+}
+/* ช่องในฉาก = ช่อง (counter_id) ที่เรียกคิววันนี้ เรียงตามเลข สูงสุด 6 ช่อง · ชื่อจากการเรียกล่าสุด · ยังไม่มีการเรียก = 2 ช่อง */
+function syncCounters(rows){
+  const last=new Map();
+  for(const r of rows) if(r.cl&&r.ck){ const l=last.get(r.ck); if(!l||r.cl>l.cl) last.set(r.ck,r); }
+  const names=[...last.keys()].sort((a,b)=>a.localeCompare(b,'th',{numeric:true})).slice(0,MAX_COUNTERS);
+  const labels=names.map(k=>counterLabel(last.get(k).cn||('ช่อง '+k)));
+  if(new Set(labels).size!==labels.length) labels.forEach((l,i)=>labels[i]=(last.get(names[i]).cn||names[i]).slice(0,14));
+  if(!names.length||JSON.stringify(labels)===JSON.stringify(counters.map(c=>c.name))&&JSON.stringify(names)===JSON.stringify(DB.names)) return;
+  DB.names=names;
+  for(const c of counters) if(c.busy){ c.busy.counter=null; }
+  buildCounters(labels); setOpen(labels.length,true);
+}
+function liveTag(p){
+  const r=p.row; if(!r||!p.label||p.state==='called'||p.state==='toCounter'||p.state==='serving'||p.state==='leaving') return;
+  const m=r.it?Math.max(0,Math.floor((dbNow()-r.it)/60000)):null;
+  const txt=`${p.code}${m!=null?` · ${m}′`:''}`, chk=!!r.ct, key=txt+chk;
+  if(key===p.tagKey) return; p.tagKey=key;
+  drawTag(p.label,txt,chk?'#4f86c6':'#f4a261',chk?'#ffffff':'#1d1d1d');
+}
+function spawnLive(r,instant){
+  if(patients.filter(p=>!p.dead).length>=MAX_LIVE) return null;
+  const p=new Patient(); p.live=true; p.code=r.q||'—'; p.row=r; patients.push(p);
+  if(instant){ issueTicket(p); seatNow(p); }
+  else p.go([[-10.6,p.root.position.z]],()=>{ p.state='kiosk'; kioskQueue.push(p); });
+  return p;
+}
+/* หายจากรายการโดยไม่ถูกเรียก (ยกเลิกคิว / ข้ามวัน) → เดินออก */
+function sendOff(p,why='ออกจากคิว'){
+  if(!p||p.dead||p.state==='leaving') return;
+  const w=waiting.indexOf(p); if(w>=0) waiting.splice(w,1);
+  const k=kioskQueue.indexOf(p); if(k>=0){ kioskQueue.splice(k,1); p.pressing=false; }
+  const lane=p.seat?p.seat.lane:p.stand?-4.7:p.root.position.z; freeSpot(p);   // ยืนรอข้างผนัง → ออกทางหน้าแถว
+  p.state='leaving'; if(p.label) drawTag(p.label,`${p.code} ${why}`,'#8d99a6','#ffffff');
+  const go=()=>{ const pos=p.root.position; p.go([[pos.x,lane],[9.4,lane],[9.4,5],[12.6,5],[14.8,5]],()=>removePatient(p)); };
+  if(p.sitting||p.sitT>0){ p.sitting=false; p.path=[]; p.later(0.75,go); } else go();
+}
+function reconcile(rows){
+  syncCounters(rows);
+  const now=dbNow(), seen=new Set(), first=DB.first;
+  let wait=0;
+  for(const r of rows){
+    seen.add(r.id);
+    if(!r.cl) wait++;
+    let e=live.get(r.id);
+    /* noshow = เรียกแล้วไม่มารับ → ไม่เดินไปช่อง ออกจากคิวไปเลย (ถ้ายังไม่ได้เดินไป) */
+    if(r.st==='noshow'){
+      if(e&&e.p&&!e.gone&&(!e.called||liveCalls.some(x=>x.p===e.p))){
+        const k=liveCalls.findIndex(x=>x.p===e.p); if(k>=0) liveCalls.splice(k,1);
+        e.called=true; e.gone=true; sendOff(e.p,'ไม่มารับยา');
+      }
+      if(e) e.row=r;
+      continue;
+    }
+    if(!e){
+      const fresh=r.cl&&now-r.cl<CALL_WIN*60000;
+      if(r.cl&&!fresh) continue;                                    // เรียกไปนานแล้วตอนเปิดหน้า → ไม่แสดง
+      e={row:r,p:spawnLive(r,first||!!r.cl),called:false}; live.set(r.id,e);
+      if(!e.p) continue;
+    }
+    e.row=r; if(e.p) e.p.row=r;
+    if(e.p&&!e.called&&r.cl){
+      e.called=true;
+      liveCalls.push({p:e.p,idx:counterIdx(r.ck),at:r.cl});
+      liveCalls.sort((a,b)=>a.at-b.at);
+    }
+    if(e.p&&!e.called) liveTag(e.p);
+  }
+  for(const [id,e] of live) if(!seen.has(id)){ if(!e.called) sendOff(e.p); live.delete(id); }
+  /* คนที่ยังไม่ได้วาด (เกิน MAX_LIVE) ลองวาดอีกรอบเมื่อมีที่ว่าง */
+  for(const [id,e] of live) if(!e.p&&!e.row.cl){ e.p=spawnLive(e.row,true); if(!e.p) break; }
+  liveWaitN=wait; DB.first=false; drawKiosk(); drawBoard();
+}
+/* ช่องว่าง → เรียกคนถัดไปของช่องนั้นตามลำดับเวลาที่ HOSxP เรียก (เดินจากที่นั่งไปช่อง ~6 วินาที) */
+function liveDispatch(){
+  for(const c of counters){
+    if(!c.open||c.closing||c.busy||simTime<c.readyAt) continue;
+    const k=liveCalls.findIndex(x=>x.idx===c.idx&&!x.p.dead&&!['enter','kiosk'].includes(x.p.state));
+    if(k<0) continue;
+    const x=liveCalls.splice(k,1)[0], w=waiting.indexOf(x.p); if(w>=0) waiting.splice(w,1);
+    callPatient(x.p,c);
+  }
+  for(let i=liveCalls.length-1;i>=0;i--) if(liveCalls[i].p.dead) liveCalls.splice(i,1);
+}
+const minTxt=m=>m==null||!isFinite(m)?'–':m<60?`${m.toFixed(1)} นาที`:`${Math.floor(m/60)} ชม. ${Math.round(m%60)} นาที`;
+const avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+function maskName(n){
+  n=str(n); if(!n) return '';
+  if(DB.showName) return n;
+  const p=n.split(/\s+/); return p.length>1?`${p[0]} ${p[1].charAt(0)}***`:n.charAt(0)+'***';
+}
+function updateLiveStats(){
+  const rows=DB.rows, now=dbNow();
+  $('lClock').textContent=clockStr();
+  $('lIssued').textContent=DB.at?rows.length:'–';
+  const wt=rows.filter(r=>!r.cl), i2c=[], c2c=[], tot=[];
+  for(const r of rows){
+    if(r.it&&r.ct&&r.ct>=r.it) i2c.push((r.ct-r.it)/60000);
+    if(r.ct&&r.cl&&r.cl>=r.ct) c2c.push((r.cl-r.ct)/60000);
+    if(r.it&&r.cl&&r.cl>=r.it) tot.push((r.cl-r.it)/60000);
+  }
+  $('lWaitChk').textContent=DB.at?wt.filter(r=>!r.ct).length:'–';
+  $('lWaitCall').textContent=DB.at?wt.filter(r=>r.ct).length:'–';
+  $('lCalled').textContent=DB.at?rows.length-wt.length:'–';
+  $('lI2C').textContent=minTxt(avg(i2c)); $('lC2C').textContent=minTxt(avg(c2c)); $('lTot').textContent=minTxt(avg(tot));
+  const longest=wt.filter(r=>r.it).sort((a,b)=>a.it-b.it);
+  $('lMax').textContent=longest[0]?minTxt((now-longest[0].it)/60000):'–';
+  const html=longest.slice(0,6).map(r=>{
+    const m=Math.max(0,Math.floor((now-r.it)/60000));
+    return `<li title="${esc((r.tn?r.tn+' · ':'')+(r.ct?`ตรวจยาแล้ว ${new Date(r.ct).toTimeString().slice(0,5)}${r.cb?' โดย '+r.cb:''}`:'ยังไม่ได้ตรวจสอบยา'))}"><span><span class="dot" style="background:${r.ct?'#4f86c6':'#f4a261'}"></span><b>${esc(r.q)}</b> ${esc(maskName(r.nm))}</span><b>${m}′</b></li>`;
+  }).join('');
+  if($('lList').innerHTML!==html) $('lList').innerHTML=html;
+  $('lNote').textContent=`ส้ม = รอตรวจสอบยา · ฟ้า = ตรวจยาแล้ว รอเรียก · ตัวเลข = นาทีตั้งแต่ออกคิว${patients.length>=MAX_LIVE?` · ในฉากแสดง ${MAX_LIVE} คนแรก`:''}`;
+}
+setInterval(()=>{ if(MODE==='live'&&DB.conn&&!DB.busy&&Date.now()>=DB.nextAt) refresh(); },1000);
+setInterval(()=>{ if(MODE==='live') for(const p of patients) if(p.live&&!p.dead) liveTag(p); },20000);
+
+$('toLive').addEventListener('click',()=>{
+  if(DB.conn){ if(MODE!=='live') enterLive(); return; }
+  const sid=lsGet(LS_SID)||lsGet(LS_HOME_SID);
+  if(sid) connect(sid); else showConn('',false);
+});
+$('toSim').addEventListener('click',()=>{ if(MODE!=='sim') enterSim(); });
+$('btnNow').addEventListener('click',()=>{ DB.nextAt=0; });
+$('btnName').addEventListener('click',()=>{ DB.showName=!DB.showName; lsSet(LS_NAME,DB.showName?'1':'0'); setModeUI(); updateLiveStats(); });
+$('connGo').addEventListener('click',()=>{
+  const s=$('sidIn').value.trim();
+  if(!/^[\w-]{16,}$/.test(s)){ showConn('รูปแบบ Session ID ไม่ถูกต้อง',true); return; }
+  hideConn(); connect(s);
+});
+$('sidIn').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('connGo').click(); } });
+$('connCancel').addEventListener('click',()=>{ hideConn(); if(MODE!=='sim') enterSim(); });
+{
+  const qs=new URLSearchParams(location.search);
+  DB.mkt=qs.get('marketplace-token')||qs.get('marketplace_token')||'';
+  const urlSid=qs.get(SID_PARAM)||qs.get('bms_session_id')||'';
+  if(urlSid){ qs.delete(SID_PARAM); qs.delete('bms_session_id'); history.replaceState(null,'',location.pathname+(qs.toString()?'?'+qs:'')); }
+  setModeUI();
+  if(qs.get('demo')!=='1'){ const sid=urlSid||lsGet(LS_SID)||lsGet(LS_HOME_SID); if(sid) connect(sid); }
+  /* ?debug=1 → ป้อนแถวคิวทดสอบผ่านคอนโซลได้ (ทางเดียวกับข้อมูลจริง หลังดึงจากฐาน) · ไม่เปิด DB ออกไป เพราะมี auth key */
+  if(qs.get('debug')==='1') window.__phq={
+    feed(list){
+      if(MODE!=='live'){ MODE='live'; clearScene(); DB.first=true; DB.names=[]; buildCounters(['ช่อง 1','ช่อง 2']); setOpen(2,true); setModeUI(); }
+      DB.rows=list.map(o=>({id:String(o.id),q:o.q,vn:o.vn||'',nm:o.nm||'',cb:o.cb||'',ci:o.ci||'',cn:o.cn||'',ck:String(o.ci||o.cn||''),st:o.st||'',tn:o.tn||'',it:parseDT(o.it),ct:parseDT(o.ct),cl:parseDT(o.cl)}));
+      DB.at=Date.now(); DB.skew=0; reconcile(DB.rows);
+    },
+    step(sec=1){ for(let t=0;t<sec;t+=1/30) simStep(1/30); for(let i=0;i<20;i++) updateCamera(0.5); updateStats(); renderer.render(scene,camera); },
+    who(){ return patients.filter(p=>!p.dead).map(p=>({q:p.code,state:p.state,at:[+p.root.position.x.toFixed(1),+p.root.position.z.toFixed(1)],seat:!!p.seat,stand:!!p.stand})); },
+    counters(){ return counters.map(c=>({name:c.name,x:+c.x.toFixed(2),busy:c.busy&&c.busy.code,open:c.open})); },
+    calls(){ return liveCalls.map(x=>({q:x.p.code,idx:x.idx})); }
+  };
+}
+
+if(reduceMotion){ setPlaying(false); $('prompt').hidden=false; } else setPlaying(true);
+
+/* ---------- loop ---------- */
+const clock=new THREE.Clock();
+let lastMinute=-1, statT=0;
+function simStep(dt){
+  const prev=simTime; simTime+=dt;
+  if(MODE==='sim') stepArrivals(prev,simTime);
+  updateTweens(dt);
+  updateKiosk();
+  if(MODE==='sim') dispatch(); else liveDispatch();
+  for(const p of patients) p.update(dt);
+  for(const c of counters){ if(c.ph.root.visible) c.ph.update(dt); }
+  if(patients.some(p=>p.dead)) patients=patients.filter(p=>!p.dead);
+  const m=Math.floor(simTime); if(m!==lastMinute){ lastMinute=m; drawBoard(); }
+}
+function frame(){
+  requestAnimationFrame(frame);
+  const rdt=Math.min(clock.getDelta(),0.1);
+  if(playing){
+    let rem=rdt*speed;
+    while(rem>1e-6){ const dt=Math.min(rem,1/30); rem-=dt; simStep(dt); }
+    tourTime+=rdt;
+  }
+  updateCamera(rdt);
+  statT-=rdt; if(statT<=0){ statT=0.25; updateStats(); }
+  renderer.render(scene,camera);
+}
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+updateCamera(1);
+frame();
+}
+</script>
+</body>
+</html>
