@@ -526,6 +526,10 @@ function tint(x0,x1,z0,z1,color,tile=3,y=0.012){
 tint(-24,-15.5,-16,-4.5,'#e7dcf7'); tint(-15.5,-7,-16,-4.5,'#dfe4f6'); tint(-7,7,-16,-4.5,'#d9e9fb');
 tint(7,15.5,-16,-4.5,'#d8f1e3'); tint(15.5,24,-16,-4.5,'#fae0ec');
 tint(-24,-17,1.6,14,'#fde2e2'); tint(-6.4,12.2,2.4,10.2,'#fbf1d2');
+/* พื้นส่วนต่อขยายด้านขวา x 24–37, z -13–7 (ตรวจสุขภาพ / ไตเทียม) */
+raw(()=>box(world,13*S+0.8,0.32,20*S+0.8,mat('#cfcac0'),30.5*S,-0.32,-3*S,0,false));
+{ const f=new THREE.Mesh(tiledPlane(13*S,20*S,3),floor.material); f.position.set(30.5*S,0.004,-3*S); f.receiveShadow=true; world.add(f); }
+tint(24,37,-13,-3.2,'#e9e3f8'); tint(24,37,0.2,7,'#d9f1ef');
 raw(()=>{ tint(-80*S,80*S,23*S,26*S,'#d3cec4',2,0.0); tint(-15*S-2,-15*S+2,14*S,23*S,'#dcd6cb',2,0.0); tint(19*S-2,19*S+2,14*S,23*S,'#dcd6cb',2,0.0); });
 const road=new THREE.Mesh(new THREE.PlaneGeometry(240*S,6.2),mat('#525861',{roughness:.95}));
 road.rotation.x=-Math.PI/2; road.position.set(0,0.005,26*S+3.1); road.receiveShadow=true; world.add(road);
@@ -546,7 +550,12 @@ function wallX(x0,x1,z,h=2.4,glass=0){ raw(()=>{
   if(glass) box(world,x1-x0,glass,0.08,glassM,(x0+x1)/2,h+0.1,z,0,false);
 }); }
 function wallZ(z0,z1,x,h=2.4){ raw(()=>{ box(world,WT,h,z1-z0,wallM,x,0,(z0+z1)/2); box(world,WT+0.06,0.1,z1-z0+0.02,trimM,x,h,(z0+z1)/2); }); }
-wallX(-BX-0.15,BX+0.15,BZ0); wallZ(BZ0,BZ1,-BX); wallZ(BZ0,BZ1,BX);
+/* ANX = ส่วนต่อขยายด้านขวา (ตรวจสุขภาพ / ไตเทียม) พิกัดคูณ S แล้ว · wa/wb = ผนังสองข้างทางเดิน (แนว CZ) · dx = ประตูห้อง */
+const ANX={x0:BX,x1:37*S,z0:-13*S,z1:7*S,wa:-3.2*S,wb:0.2*S,dx:30.5*S};
+wallX(-BX-0.15,BX+0.15,BZ0); wallZ(BZ0,BZ1,-BX);
+wallZ(BZ0,-1.5*S-1.6,BX); wallZ(-1.5*S+1.6,BZ1,BX);                      // ผนังขวาเว้นช่องเข้าส่วนต่อขยาย
+wallX(ANX.x0,ANX.x1+0.15,ANX.z0); wallZ(ANX.z0,ANX.z1,ANX.x1); wallX(ANX.x0,ANX.x1+0.15,ANX.z1,1.0,1.3);
+for(const z of [ANX.wa,ANX.wb]){ wallX(ANX.x0,ANX.dx-1.4,z,1.1,1.2); wallX(ANX.dx+1.4,ANX.x1,z,1.1,1.2); }
 /* ผนังหน้าอาคาร: ช่องทางเข้า/ทางออกกว้าง 6 ม. เท่าเดิม (ซุ้มประตูขนาดจริง) */
 wallX(-BX-0.15,-15*S-3,BZ1,1.0,1.3); wallX(-15*S+3,19*S-3,BZ1,1.0,1.3); wallX(19*S+3,BX+0.15,BZ1,1.0,1.3);
 const CZ=-1.5*S, ROOM_WALLS=[-24,-15.5,-7,7,15.5,24].map(x=>x*S), DOORS=[-19.75,-11.25,0,11.25,19.75].map(x=>x*S);
@@ -573,6 +582,13 @@ let ST=[
    /* ช่วงเช้าที่ ppbh รอซักประวัติ ~360 คน → ใช้โถงกลางเกือบทั้งหมด */
    rects:[[-6,11.8,2.8,6.6],[-3,11.8,6.6,9.8],[-13.8,-8.4,1.6,6.2],[-13.8,-11.2,6.6,11.4],[-3,15,10.4,13.2]],seats:[]},
  {id:2,name:'ห้องบัตร / ลงทะเบียน',sub:'ทำบัตร · ตรวจสิทธิ',color:'#f29b38',th:[10,20],pos:[-7,10],via:[[-7.4,CZ0],[-7.4,6.6]],rects:[[-10.6,-3.6,7.0,9.6]],seats:[]},
+ /* อาคารส่วนต่อขยายด้านขวา (ผู้ใช้กำหนด 26/11/2569): คนไข้ตรวจสุขภาพ / ไตเทียม แยกจากซักประวัติ+ห้องตรวจทั่วไป
+    เข้าทางช่องผนังขวาของโถง (แนว CZ0) → ทางเดินในส่วนต่อขยาย → ห้องหน้า = ตรวจสุขภาพ · ห้องหลัง = ไตเทียม (ดู ANX) */
+ {id:11,name:'ห้องตรวจสุขภาพ',sub:'ตรวจสุขภาพ (Check-up) · ซักประวัติ + พบแพทย์',color:'#16a3a0',th:[30,60],pos:[32.6,3.6],via:[[22.6,CZ0],[30.5,CZ0],[30.5,1.4]],
+   rects:[[24.8,31.4,1.6,6.2]],seats:[[33.1,2.5,Math.PI/2],[33.1,4.7,Math.PI/2]]},
+ /* ฟอกเลือดรอบละ ~4 ชม. → เกณฑ์เวลารอตั้งไว้สูงกว่าจุดอื่น (ปรับได้ในตั้งค่า) */
+ {id:12,name:'ห้องไตเทียม',sub:'หน่วยไตเทียม · ฟอกเลือด',color:'#7b61d1',th:[300,360],pos:[30.5,-9.6],via:[[22.6,CZ0],[30.5,CZ0],[30.5,-4.4],[30.5,-6.2]],
+   rects:[[24.8,28.4,-6.4,-4.3]],seats:[-4.9,-2.9,-0.9,1.1,3.1,5.1].flatMap(dx=>[[30.5+dx,-11.7,0],[30.5+dx,-7.5,Math.PI]])},
  {id:8,name:'กลับบ้านแล้ว',sub:'เสร็จสิ้นการรับบริการวันนี้',color:'#4fb548',pos:[19,24.4],via:[],rects:[],seats:[],home:true},
 ];
 /* คูณ S: ทางเดิน/พื้นที่รอคูณเต็ม · เก้าอี้ในฉากยึดตามจุด (เฟอร์นิเจอร์ขนาดจริงอยู่รอบจุดยึด) */
@@ -822,7 +838,40 @@ npc(7,{shirt:'#e07aa8',pants:'#3b3b4f',hair:'#241a14'},19.75,-11.7,0);
 at(24,-16,()=>{
 box(world,0.6,1.3,0.6,mat('#8d99a6',{metalness:.4,roughness:.5}),23.1,0,-15.1);
 });
-plant(-22.6,-2.2); plant(22.6,-2.2); plant(-10.8,12.8); plant(14.5,12.8);
+/* ห้องตรวจสุขภาพ (ส่วนต่อขยาย ห้องหน้า): เคาน์เตอร์ซักประวัติ/แพทย์ชิดผนังขวา หันเข้าหาที่นั่งรอ */
+door(30.5,0.2,SC(11),'ห้องตรวจสุขภาพ');
+at(32.6,3.6,()=>{
+box(world,0.8,1.0,4.8,mat('#eaf6f4'),33.9,0,3.6);
+box(world,0.9,0.06,4.9,mat(SC(11),{roughness:.5}),33.9,1.0,3.6);
+box(world,0.06,0.32,0.5,darkM,34.1,1.06,2.5,0,false); box(world,0.06,0.32,0.5,darkM,34.1,1.06,4.7,0,false);
+for(const sz of [2.5,4.7]) cyl(world,0.25,0.47,mat('#2f8f8c',{roughness:.6}),33.1,0,sz);
+npc(11,{shirt:'#7cc6d8',pants:'#7cc6d8',cap:true,hair:'#2b1d16'},34.8,2.5,-Math.PI/2);
+npc(11,{shirt:'#fbfbfb',pants:'#2c3e5a',coat:true,steth:true,hair:'#3a2b20'},34.8,4.7,-Math.PI/2);
+box(world,0.5,1.4,0.9,mat('#f2f4f6'),36.3,0,6.1); box(world,0.52,0.06,0.92,mat(SC(11)),36.3,1.4,6.1,0,false);
+});
+/* ห้องไตเทียม (ส่วนต่อขยาย ห้องหลัง): เก้าอี้ฟอกเลือด 2 แถวหันเข้าทางเดินกลาง + เครื่องไตเทียมข้างเก้าอี้ · เคาน์เตอร์พยาบาลใกล้ประตู */
+door(30.5,-3.2,SC(12),'ห้องไตเทียม');
+const reclM=mat('#8a7bd1',{roughness:.6}), reclTop=mat('#b7aef0',{roughness:.55}), hdM=mat('#f1f3f5',{roughness:.45}), hdScr=mat('#1e3a4c',{roughness:.3});
+function recliner(x,z,ry){
+  const g=new THREE.Group(); g.position.set(SX(x),0,SZ(z)); g.rotation.y=ry; world.add(g);
+  box(g,0.78,0.36,0.7,reclM,0,0,0); box(g,0.82,0.1,0.74,reclTop,0,0.36,0);
+  const b=box(g,0.78,0.8,0.14,reclTop,0,0.4,-0.4); b.rotation.x=-0.32;
+  box(g,0.7,0.1,0.5,reclTop,0,0.28,0.6);
+  box(g,0.1,0.2,0.62,reclM,0.42,0.46,0); box(g,0.1,0.2,0.62,reclM,-0.42,0.46,0);
+  box(g,0.42,1.25,0.42,hdM,0.82,0,-0.1); box(g,0.34,0.26,0.04,hdScr,0.82,1.0,0.12,0,false);
+  return g;
+}
+at(30.5,-9.6,()=>{
+for(const dx of [-4.9,-2.9,-0.9,1.1,3.1,5.1]){ recliner(30.5+dx,-11.7,0); recliner(30.5+dx,-7.5,Math.PI); }
+npc(12,{shirt:'#b9a8ee',pants:'#b9a8ee',cap:true,hair:'#241a14'},32.1,-9.6,Math.PI/2);
+});
+at(34.6,-5.4,()=>{
+box(world,3.0,1.0,0.8,mat('#f1edfb'),34.6,0,-5.0);
+box(world,3.1,0.06,0.9,mat(SC(12),{roughness:.5}),34.6,1.0,-5.0);
+box(world,0.5,0.32,0.06,darkM,34.6,1.06,-5.25,0,false);
+npc(12,{shirt:'#b9a8ee',pants:'#b9a8ee',cap:true,hair:'#1d1714'},34.6,-5.9,0);
+});
+plant(-22.6,-2.2); plant(22.6,-3.9); plant(-10.8,12.8); plant(14.5,12.8); plant(36.2,-2.4);
 /* entrance / exit */
 const postM=mat('#dfe3e7',{roughness:.4,metalness:.3});
 at(-15,14,()=>{
@@ -859,7 +908,7 @@ function tree(x,z,s=1){
   const c=new THREE.Mesh(crownG,(Math.round(x+z)&1)?crownA:crownB); c.position.y=2.6; c.castShadow=true; g.add(c);
   const c2=new THREE.Mesh(crownG,crownA); c2.position.set(0.5,3.4,0.2); c2.scale.setScalar(0.65); c2.castShadow=true; g.add(c2);
 }
-[[-30,6],[-31,-6],[-30,-18],[30,8],[31,-4],[30,-17],[-8,20],[5,21],[11,20.5],[-26,20],[27,20.5],[-20,-21],[-4,-22],[12,-21],[26,-22],[-38,12,1.3],[39,-10,1.3],[-40,-14,1.1],[42,14,1.2],[-22,36,1.2],[8,36,1.3],[34,35,1.1]].forEach(a=>tree(a[0],a[1],a[2]||1));
+[[-30,6],[-31,-6],[-30,-18],[31,10.5],[41,-3],[30,-17],[-8,20],[5,21],[11,20.5],[-26,20],[27,20.5],[-20,-21],[-4,-22],[12,-21],[26,-22],[-38,12,1.3],[42,-10,1.3],[-40,-14,1.1],[42,14,1.2],[-22,36,1.2],[8,36,1.3],[34,35,1.1]].forEach(a=>tree(a[0],a[1],a[2]||1));
 const lampM=new THREE.MeshStandardMaterial({color:'#fff7d6',emissive:'#ffe9a8',emissiveIntensity:.6});
 for(const lx of [-30,-6,8,30]) at(lx,23.5,()=>{ raw(()=>{ cyl(world,0.08,3.4,postM,lx*S,0,23.5*S); sph(world,0.25,lampM,lx*S,3.5,23.5*S); }); });
 at(24.5,24.4,()=>{
@@ -1354,7 +1403,7 @@ const GRID=0.25, CLR=0.36, ROUTE_MAX=6000;
 let WG=null; const routeCache=new Map();
 function walkGrid(){
   if(WG) return WG;
-  const x0=-BX+0.25, z0=BZ0+0.25, x1=BX-0.25, z1=BZ1-0.25;
+  const x0=-BX+0.25, z0=BZ0+0.25, x1=ANX.x1-0.25, z1=BZ1-0.25;             // กริดรวมส่วนต่อขยายด้านขวา
   const nx=Math.floor((x1-x0)/GRID)+1, nz=Math.floor((z1-z0)/GRID)+1;
   const ok=new Uint8Array(nx*nz).fill(1);
   for(const t of ST){                                                      // เก้าอี้รอของทุกจุด
@@ -1370,7 +1419,10 @@ function walkGrid(){
     const x=x0+i*GRID, door=DOORS.some(d=>Math.abs(x-d)<1.25), side=ROOM_WALLS.some(w=>Math.abs(x-w)<0.32);
     for(let j=0;j<nz;j++){
       const z=z0+j*GRID;
-      if((Math.abs(z-WALLZ)<0.32&&!door)||(z<WALLZ&&side)) ok[i*nz+j]=0;
+      if(x<BX-0.32){ if((Math.abs(z-WALLZ)<0.32&&!door)||(z<WALLZ&&side)) ok[i*nz+j]=0; continue; }
+      /* ผนังขวาของโถง (เว้นช่องแนว CZ) · นอกส่วนต่อขยาย = ปิด · ผนังทางเดินในส่วนต่อขยาย (เว้นประตูห้อง) */
+      if(x<BX+0.32){ if(Math.abs(z-CZ)>1.25) ok[i*nz+j]=0; continue; }
+      if(x>ANX.x1-0.32||z<ANX.z0+0.32||z>ANX.z1-0.32||((Math.abs(z-ANX.wa)<0.32||Math.abs(z-ANX.wb)<0.32)&&Math.abs(x-ANX.dx)>1.25)) ok[i*nz+j]=0;
     }
   }
   WG={x0,z0,nx,nz,ok}; return WG;
@@ -1546,8 +1598,8 @@ buildChairs();
 
 /* ================================================================ camera */
 const R_MIN=8, R_MAX=95*S, PHI_MIN=0.22, PHI_MAX=1.3;
-const center=new THREE.Vector3(0,0.6,3*S);
-function defaultRadius(){ const a=innerWidth/innerHeight; return (a<0.75?84:a<1.25?64:54)*S; }
+const center=new THREE.Vector3(5*S,0.6,2*S);                          // กลางอาคาร + ส่วนต่อขยายด้านขวา (x -24…37)
+function defaultRadius(){ const a=innerWidth/innerHeight; return (a<0.75?92:a<1.25?70:58)*S; }
 const view={theta:0.45,phi:0.88,radius:defaultRadius()}, goal={...view};
 const target=center.clone(), _desired=new THREE.Vector3();
 let follow=true, realTime=0, lastInteract=-10, focusSt=null, sel=null;
@@ -1853,7 +1905,7 @@ async function keyset(build,idOf,what){
   return all;
 }
 async function probeSchema(){
-  const list=['ovst','opd_qs_slot','kskdepartment','patient','er_regist','ipt','ward','opd_dep_queue','lab_head','xray_report','doctor_online','doctor','doctor_position'].map(sq).join(',');
+  const list=['ovst','opd_qs_slot','kskdepartment','patient','er_regist','ipt','ward','opd_dep_queue','lab_head','xray_report','doctor_online','doctor','doctor_position','app_queue_opd','rx_dispenser_detail'].map(sq).join(',');
   const r=await rows(`SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = ${state.pg?'current_schema()':'DATABASE()'} AND table_name IN (${list})`);
   const cols={};
   (r||[]).forEach(x=>{ const t=str(val(x,'t')).toLowerCase(), c=str(val(x,'c')).toLowerCase(); if(t&&c) (cols[t]=cols[t]||new Set()).add(c); });
@@ -1873,6 +1925,10 @@ function guessStation(name){
   if(/แล็บ|แลบ|lab|ชันสูตร|เทคนิคการแพทย์|เจาะเลือด|ekg|คลื่นไฟฟ้าหัวใจ/i.test(n)) return 4;
   if(/เวชระเบียน|ห้องบัตร|ทำบัตร|ลงทะเบียน|เวชสถิติ|ประชาสัมพันธ์|register/i.test(n)) return 2;
   if(/ฉุกเฉิน|อุบัติเหตุ|\bER\b|emergency/i.test(n)) return 9;
+  /* ppbh_hosxp (26/11/2569): 416 หน่วยโรคไต (ไตเทียม) · 012 ห้องตรวจ CHECKUP · 013–015 CHECKUP ต่างด้าว/รายกลุ่ม/รายบุคคล
+     "อายุรกรรมไต" = คลินิกโรคไต ไม่ใช่ไตเทียม → ไม่เข้ากฎนี้ */
+  if(/ไตเทียม|ฟอกเลือด|ฟอกไต|dialysis/i.test(n)) return 12;
+  if(/check\s*-?\s*up|ตรวจสุขภาพ/i.test(n)) return 11;
   if(/คัดกรอง|screen|triage|จุดแรกรับ/i.test(n)) return 3;
   /* แบบที่ ppbh_hosxp ใช้ (ยืนยัน 23/11/2569): จุดซักประวัติ<คลินิก> = รอตรวจที่คลินิก → ห้องตรวจ<คลินิก> = พบแพทย์ → หลังพบแพทย์ = กลับมาที่คลินิก */
   if(/หลังพบแพทย์|ซักประวัติ/.test(n)) return 3;
@@ -1891,12 +1947,21 @@ function stationOf(r){
    รับแล้ว/ไม่มีใบค้าง แต่ cur_dep ยังเป็นห้องแล็บ/X-ray → กลับไปจุดของคลินิกหลัก (main_dep)
    ใบค้างดึงคนไข้มาที่ห้องเฉพาะตอนอยู่ช่วงก่อนรับยา (ห้องบัตร/ซักประวัติ/ห้องตรวจ) · ER/ห้องยา/การเงินอยู่ที่เดิม
    โหมดย้อนหลัง/ข้อมูลจำลองไม่มีข้อมูลใบสั่งตามเวลา → ใช้ cur_dep ตามเดิม */
-const PEND_FROM=[2,3,5,4,10];
+const PEND_FROM=[2,3,5,4,10,11];
+/* กลุ่มตรวจสุขภาพ / ไตเทียม (ผู้ใช้กำหนด 26/11/2569): คนไข้ที่แผนกหลัก (main_dep) เป็นตรวจสุขภาพหรือไตเทียม
+   ช่วงซักประวัติ/ห้องตรวจ (จุด 3, 5) ไปอยู่ห้องของกลุ่มตัวเองแทน · แผนกปัจจุบันเป็นของกลุ่มนี้อยู่แล้วก็ไปห้องนั้นตามกติกาปกติ */
+const GROUP_ST=[11,12];
+function groupOf(r,s){
+  if(s!==3&&s!==5) return s;
+  const g=stationOfDep(str(val(r,'md')));
+  return GROUP_ST.includes(g)&&byId[g]&&!byId[g].off?g:s;
+}
 /* จุดหลักตามกติกาเดิม แล้วค่อยแยกลงโต๊ะย่อยของแผนกปัจจุบัน (ถ้ามี) */
 function placeOf(r){ const s=placeOf0(r); return s===3||s===5?deskFor(s,str(val(r,'cd'))):s; }
 function placeOf0(r){
   r.__ps=null;
-  let s=stationOf(r);
+  let s=groupOf(r,stationOf(r));
+  const ph=phqPlace(r,s); if(ph!=null) return ph;                         // มีบัตรคิวห้องยา → ตามคิวห้องยา (ก่อนกติกาแล็บ/X-ray ค้าง)
   if(!s||state.rp||!state.pendOk) return s;
   const on=id=>byId[id]&&!byId[id].off;
   const p=state.pend.get(str(val(r,'vn')));
@@ -1910,6 +1975,43 @@ function placeOf0(r){
     s=on(m)?m:0;
   }
   return s;
+}
+/* คิวห้องยา (ผู้ใช้กำหนด 27/11/2569 — "ใช้เงื่อนไขเดียวกันกับคิวห้องยา" = แอป pharmacy-queue-3d)
+   app_queue_opd วันนี้ บัตรล่าสุดของแต่ละ vn: status waiting + ยังไม่เรียก = รอที่ห้องยา นับจากเวลาออกคิว (issued_at)
+   เรียกแล้ว (called / noshow) และ cur_dep ยังเป็นห้องยา: เรียกไม่เกิน PH_CALL_MIN นาที = ยังอยู่หน้าช่อง
+   เกินนั้น = ออกจากห้องยา → ประเภทคิว "ไปการเงิน…" ไปการเงิน (นับจากเวลาเรียก) · นอกนั้นกลับบ้าน
+   ไม่มีบัตร = ใช้กติกาเดิม (cur_dep + opd_dep_queue) ตามที่ผู้ใช้เลือก · ไม่ย้ายคนที่กลับบ้าน/ER/admit แล้วแม้บัตรจะค้าง waiting
+   ppbh: บัตร waiting จำนวนมากไม่เคยถูกเรียก/ปิด (ระบบเพิ่งเริ่มใช้ 18/11) · ตรวจสอบยา = rx_dispenser_detail type 3 แรก */
+const PH_CALL_MIN=5, PH_KEEP=[8,9];
+const hasPhq=()=>hasTable('app_queue_opd')&&['vn','status','issued_at','called_at','service_date'].every(c=>has('app_queue_opd',c));
+async function loadPhq(day){
+  if(!hasPhq()) return null;
+  const chk=state.pg&&hasTable('rx_dispenser_detail')&&['vn','rx_dispenser_type_id','rx_dispenser_datetime'].every(c=>has('rx_dispenser_detail',c));
+  const tn=has('app_queue_opd','type_name')?'o.type_name':'NULL', q=has('app_queue_opd','display')?'o.display':'NULL';
+  const r=await rows(`SELECT o.vn AS vn, ${q} AS q, o.status AS st, o.issued_at AS it, o.called_at AS cl, ${tn} AS tn, ${chk?'c.ct':'NULL'} AS ct
+    FROM app_queue_opd o ${chk?`LEFT JOIN LATERAL (SELECT MIN(r.rx_dispenser_datetime) AS ct FROM rx_dispenser_detail r WHERE r.vn = o.vn AND r.rx_dispenser_type_id = 3) c ON TRUE`:''}
+    WHERE o.service_date = ${sq(day)} ORDER BY o.issued_at LIMIT 5000`);
+  if(!r) return null;
+  const m=new Map();
+  for(const x of r){
+    const vn=str(val(x,'vn')); if(!vn) continue;
+    const st=str(val(x,'st')).toLowerCase(), cl=parseDT(val(x,'cl'),day);
+    m.set(vn,{q:str(val(x,'q')),st,it:parseDT(val(x,'it'),day),cl,ct:parseDT(val(x,'ct'),day),tn:str(val(x,'tn')),wait:st==='waiting'&&!cl});   // เรียงตามเวลาออกคิว → บัตรล่าสุดทับ
+  }
+  return m;
+}
+/* จุดตามคิวห้องยา (คืน null = ใช้กติกาเดิม) · เก็บบัตร/เวลาเริ่มนับไว้ที่แถวให้ sinceOf และหน้ารายละเอียด */
+function phqPlace(r,s){
+  r.__tk=null; r.__tks=null;
+  if(!state.phq||state.rp||!s||PH_KEEP.includes(s)) return null;
+  const tk=state.phq.get(str(val(r,'vn'))), on=id=>byId[id]&&!byId[id].off;
+  if(!tk||!on(6)) return null;
+  if(tk.wait){ r.__tk=tk; r.__tks=tk.it; return 6; }
+  if(s!==6||!tk.cl) return null;
+  r.__tk=tk;
+  if(nowMs()-tk.cl<PH_CALL_MIN*60000){ r.__tks=tk.it; return 6; }
+  if(/ไปการเงิน/.test(tk.tn)&&on(7)){ r.__tks=tk.cl; return 7; }
+  return 8;
 }
 /* ใบสั่ง Lab/X-ray ที่ห้องยังไม่รับของ visit วันนี้: vn → {lab: เวลาสั่งแรก ms, xr: เวลาสั่งแรก ms} */
 async function loadPending(day){
@@ -2044,7 +2146,7 @@ function sessionLost(){
 function resetAll(){
   for(const a of avs) a.dead=true;
   state.first=true; state.rows=[]; state.slots=new Map(); state.people=new Map(); state.names=new Map(); state.depSeen=new Map();
-  state.qt=new Map(); state.qtCd=new Map();
+  state.qt=new Map(); state.qtCd=new Map(); state.phq=null;
   selectAvatar(null); focusSt=null;
 }
 /* ค่าตั้งถูกจำไว้สองชั้น เปิดหน้าใหม่หรือเปลี่ยนฐานแล้วได้ค่าที่เคยตั้งไว้กลับมาเสมอ
@@ -2162,6 +2264,7 @@ async function load(){
       const er=await loadEr(day);
       const slots=await loadSlots(day);
       const pend=await loadPending(day);
+      const phq=await loadPhq(day).catch(e=>{ console.warn(e); return null; });
       await loadQt(vis,day).catch(e=>console.warn(e));
       /* ข้อมูล login ใช้ทั้งป้ายเจ้าหน้าที่และการแยกโต๊ะ → ดึงถ้าเปิดอย่างใดอย่างหนึ่ง */
       const o=state.opt, needStaff=o.staff!==false||o.deskTri||o.deskExam;
@@ -2169,7 +2272,7 @@ async function load(){
       if(day!==state.day||state.rp) return;                               // ผู้ใช้เข้าโหมดย้อนหลังระหว่างรอ
       state.staffOk=!!staff; state.staffRaw=staff||[];
       state.rows=vis; state.slots=slots; state.erOk=!!er; state.erSet=er||new Set();
-      state.pendOk=!!pend; state.pend=pend||new Map();
+      state.pendOk=!!pend; state.pend=pend||new Map(); state.phq=phq;
     }
     if(buildDesks(deskWanted())){ applyStations(); state.instant=state.first; }   // ชุดโต๊ะเปลี่ยน → จัดผังช่องรอใหม่
     sync();
@@ -2196,6 +2299,7 @@ async function load(){
    รอแล็บ/X-ray ยังนับจากเวลาสั่งเหมือนเดิม · ไม่มีข้อมูลส่งต่อ → cur_dep_time → เวลาที่เห็นย้ายจุด → เวลามา */
 function sinceOf(a){
   if(a.row&&a.row.__ps){ a.sinceKind='ord'; return a.row.__ps; }          // รอแล็บ/X-ray นับจากเวลาสั่ง
+  if(a.row&&a.row.__tks){ a.sinceKind=a.curSt===6?'tk':'tkc'; return a.row.__tks; }   // คิวห้องยา: ออกคิว / ห้องยาเรียกแล้วส่งไปการเงิน
   const cd=str(val(a.row,'cd'));
   if(isTriDep(cd)){ const vt=parseDT(val(a.row,'vt'),state.day); if(vt){ a.sinceKind='visit'; return vt; } }
   if(!state.rp&&!state.demo){ const q=state.qt.get(a.vn+'|'+cd); if(q){ a.sinceKind='q'; return q; } }
@@ -2409,7 +2513,10 @@ function renderInfo(){
     const a=sel, s=byId[a.st], r=a.row||{}, hn=str(val(r,'hn')), q=state.slots.get(a.vn)||[];
     const nm=state.names.get(hn);
     const kind=a.sinceKind==='q'?` (ถูกส่งมาจุดนี้ ${hms(new Date(a.since)).slice(0,5)} น.)`:a.sinceKind==='visit'?' (นับจากเวลาเปิด visit)'
-      :a.sinceKind==='ct'?' (ตาม cur_dep_time)':a.sinceKind==='ord'?' (นับจากเวลาสั่ง — ห้องยังไม่รับ)':a.sinceKind==='obs'?' (นับจากที่หน้านี้เห็นย้ายจุด)':' (นับจากเวลามาถึง)';
+      :a.sinceKind==='ct'?' (ตาม cur_dep_time)':a.sinceKind==='ord'?' (นับจากเวลาสั่ง — ห้องยังไม่รับ)':a.sinceKind==='obs'?' (นับจากที่หน้านี้เห็นย้ายจุด)'
+      :a.sinceKind==='tk'?' (นับจากออกบัตรคิวห้องยา)':a.sinceKind==='tkc'?' (นับจากห้องยาเรียกคิว)':' (นับจากเวลามาถึง)';
+    const tk=r.__tk, hm=t=>t?hms(new Date(t)).slice(0,5):'';
+    const tkTxt=tk?`${esc(tk.q||'–')}${tk.tn?' · '+esc(tk.tn):''}<br><small>ออกคิว ${hm(tk.it)}${tk.ct?` · ตรวจยาแล้ว ${hm(tk.ct)}`:' · ยังไม่ตรวจสอบยา'}${tk.cl?` · เรียกแล้ว ${hm(tk.cl)}${tk.st==='noshow'?' (ไม่มารับ)':''}`:' · ยังไม่เรียก'}</small>`:'';
     const sexTxt=a.sex==='1'?'ชาย':a.sex==='2'?'หญิง':'';
     const ageTxt=a.age!=null?`${a.age} ปี`:'';
     const vt=str(val(r,'vt')).slice(0,5);
@@ -2421,6 +2528,7 @@ function renderInfo(){
       <dl class="kv">
         <dt>HN</dt><dd>${esc(hn)}</dd>
         ${q.length?`<dt>เลขคิว</dt><dd>${esc(q.join(' → '))}</dd>`:''}
+        ${tkTxt?`<dt>คิวห้องยา</dt><dd>${tkTxt}</dd>`:''}
         ${sexTxt||ageTxt?`<dt>เพศ / อายุ</dt><dd>${esc([sexTxt,ageTxt].filter(Boolean).join(' · '))}</dd>`:''}
         <dt>ประเภท / คลินิก</dt><dd>${typ} · ${esc(depLabel(str(val(r,'md'))))}</dd>
         <dt>เวลามา</dt><dd>${esc(vt||'–')} น.</dd>
@@ -2478,7 +2586,7 @@ function renderInfo(){
     <p class="help" style="margin-top:6px">กด ▶ เพื่อเล่น · ลากแถบเพื่อกระโดดไปเวลาอื่น · เลือก "ทั้งวัน" หรือรายชั่วโมง · ×60 = 1 ชั่วโมงเล่นใน 1 นาที</p>
     <p class="help" style="margin-top:6px">คนไข้ที่รับบริการจุดสุดท้ายเสร็จแล้วเกิน 15 นาทีและไม่ถูกส่งต่อ ถือว่าออกจาก รพ. แล้ว (นับรวมในกลับบ้าน)</p>`; return; }
   B.innerHTML=`<p class="help"><b>ตำแหน่งคนไข้ = แผนกปัจจุบันใน HOSxP</b> (ovst.cur_dep) ของ visit วันนี้ ดึงใหม่ทุก ${state.opt.every} วินาที — เมื่อคนไข้ถูกส่งต่อแผนก ตัวละครจะเดินไปจุดใหม่ให้เห็นทันที</p>
-    <p class="help" style="margin-top:6px"><b>เวลารอ</b>: จุดซักประวัติ นับจากเวลาเปิด visit · ห้องตรวจ ห้องยา การเงิน และจุดอื่น นับจากเวลาที่จุดก่อนหน้าส่งต่อมา (opd_dep_queue) · รอแล็บ/X-ray นับจากเวลาสั่ง</p>
+    <p class="help" style="margin-top:6px"><b>เวลารอ</b>: จุดซักประวัติ นับจากเวลาเปิด visit · ห้องตรวจ ห้องยา การเงิน และจุดอื่น นับจากเวลาที่จุดก่อนหน้าส่งต่อมา (opd_dep_queue) · รอแล็บ/X-ray นับจากเวลาสั่ง${state.phq?` · <b>ห้องยา</b>: คนที่มีบัตรคิวห้องยารอเรียกอยู่ที่ห้องยา นับจากเวลาออกบัตร (เหมือนแอปคิวห้องยา) · เรียกแล้วออกจากห้องยา (ไปการเงินถ้าประเภทคิวเป็น "ไปการเงิน")`:''}</p>
     <p class="help" style="margin-top:6px">คลิกคนไข้เพื่อดูรายละเอียด · คลิกจุดบริการเพื่อดูรายชื่อที่รออยู่ · ลากเพื่อหมุน · ล้อเมาส์/บีบนิ้วเพื่อซูม · ดับเบิลคลิกรีเซ็ต</p>
     ${state.conn&&!state.mkt?'<p class="help" style="margin-top:6px">ชื่อคนไข้ไม่แสดง เพราะ BMS Session ปิดบังชื่อ (ต้องเปิดจาก HOSxP พร้อม marketplace-token)</p>':''}`;
 }
@@ -2709,9 +2817,13 @@ addEventListener('keydown',e=>{
 /* ================================================================ ข้อมูลจำลอง (?demo=1) — รูปแบบแถวเหมือน SQL จริง */
 const DEMO_DEP=[['001','ห้องบัตร/เวชระเบียน'],['002','จุดคัดกรองผู้ป่วยนอก'],['010','คลินิกอายุรกรรม'],['011','คลินิกศัลยกรรม'],['012','คลินิกกุมารเวช'],
   ['020','ห้องปฏิบัติการชันสูตร'],['021','ห้องเอกซเรย์'],['030','ห้องจ่ายยาผู้ป่วยนอก'],['040','การเงิน'],['099','กลับบ้าน'],
-  ['366','จุดซักประวัติห้องฉุกเฉิน'],['050','ห้องตรวจแพทย์ 1'],['168','ห้องตรวจอุบัติเหตุ-ฉุกเฉิน'],['361','ห้องยา ER']];
+  ['366','จุดซักประวัติห้องฉุกเฉิน'],['050','ห้องตรวจแพทย์ 1'],['168','ห้องตรวจอุบัติเหตุ-ฉุกเฉิน'],['361','ห้องยา ER'],
+  ['015','CHECKUP รายบุคคล'],['416','หน่วยโรคไต (ไตเทียม)']];
 const demo={list:[],seq:0};
 function demoPlan(){
+  const g=Math.random();
+  if(g<0.06) return [['001'],['416'],['416','Y'],['099']];                // ไตเทียม: ลงทะเบียน → ฟอกเลือด → กลับบ้าน
+  if(g<0.16) return [['001'],['002'],['015'],['020'],['015','Y'],['040'],['099']];   // ตรวจสุขภาพ: คัดกรอง (main_dep = CHECKUP) → ห้องตรวจ CHECKUP → เจาะเลือด
   const cl=['010','011','012'][Math.floor(Math.random()*3)];
   const p=[['001'],['002'],[cl]];
   if(Math.random()<0.45){ p.push([Math.random()<0.75?'020':'021']); p.push([cl]); }
@@ -2753,7 +2865,8 @@ function demoTick(){
   if(!demo.staff){ const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
     demo.staff=[['366','พยาบาลวิชาชีพ',R(2,4)],['168','แพทย์',R(1,2)],['001','เจ้าพนักงานเวชสถิติ',R(2,4)],['002','พยาบาลวิชาชีพ',R(3,6)],['002','เจ้าพนักงานธุรการ',R(1,2)],
       ['050','แพทย์',R(3,6)],['050','พยาบาลวิชาชีพ',R(1,2)],['010','พยาบาลวิชาชีพ',R(1,2)],['020','นักเทคนิคการแพทย์',R(3,5)],['021','นักรังสีการแพทย์',R(1,3)],
-      ['030','เภสัชกร',R(2,4)],['030','เจ้าพนักงานเภสัชกรรม',R(2,3)],['361','เภสัชกร',1],['040','จพ.การเงินและบัญชี',R(2,4)]]; }
+      ['030','เภสัชกร',R(2,4)],['030','เจ้าพนักงานเภสัชกรรม',R(2,3)],['361','เภสัชกร',1],['040','จพ.การเงินและบัญชี',R(2,4)],
+      ['015','พยาบาลวิชาชีพ',R(1,2)],['015','แพทย์',1],['416','พยาบาลวิชาชีพ',R(2,3)]]; }
   state.staffOk=state.opt.staff!==false; state.staffRaw=demo.staff.map(([dep,pos,n])=>({dep,pos,n}));
   state.slots=new Map(demo.list.map(v=>[v.vn,[v.q]]));
   state.people=new Map(demo.list.map(v=>[v.hn,v.p]));
@@ -2918,6 +3031,12 @@ let statT=0, secT=0;
 /* ?perf=1 : เปิดตัววัดสำหรับตรวจภาระเครื่อง (เวลา JS ต่อเฟรม, จำนวน draw call) — ปกติไม่ทำงาน */
 const PERF=/[?&]perf=1/.test(location.search)?{frames:0,js:0,t0:performance.now()}:null;
 if(PERF) window.__pj3d={renderer,avs,PERF,MERGED,get calls(){ return renderer.info.render.calls; },get tris(){ return renderer.info.render.triangles; }};
+/* ?debug=1&demo=1 : ป้อนบัตรคิวห้องยาทดสอบให้คนไข้จำลอง (ทางเดียวกับ loadPhq) — ไม่เปิด state ออกไป เพราะมี auth key ของ session */
+if(/[?&]debug=1/.test(location.search)) window.__pjq={
+  vns(){ return state.rows.map(r=>({vn:str(val(r,'vn')),cd:str(val(r,'cd')),st:placeOf0({...r})})); },
+  feed(list){ state.phq=new Map(list.map(t=>[t.vn,{q:t.q||'',st:t.st||'waiting',it:t.it,cl:t.cl||null,ct:t.ct||null,tn:t.tn||'',wait:(t.st||'waiting')==='waiting'&&!t.cl}])); sync(); stats(); renderList(); },
+  at(vn){ const a=avMap.get(vn); return a&&!a.dead?{st:a.curSt,kind:a.sinceKind,min:waitMin(a),leaving:a.leaving}:null; }
+};
 /* จำกัดเฟรม: คนเดิน/ผู้ใช้ลากกล้อง 30 fps · กล้องหมุนเองช้า ๆ 15 fps · ฉากนิ่ง 8 fps · แท็บถูกซ่อน = rAF หยุดเอง */
 let lastDraw=0, fps=30, moving=true;
 function frame(now){
