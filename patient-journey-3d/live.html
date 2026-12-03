@@ -290,6 +290,7 @@ button.toggle[aria-pressed="true"]{background:#e2f5fb;border-color:var(--accent)
     <div class="note">เปลี่ยนชื่อ/สี ซ่อนจุดในตัว หรือเพิ่มจุดใหม่แล้วคลิกวางบนแผนที่ — คนไข้ของจุดที่ซ่อนจะไม่แสดง · ช่อง <span class="dot" style="background:var(--warn)"></span>/<span class="dot" style="background:var(--bad)"></span> = เกณฑ์เวลารอของจุดนั้น (นาที)</div>
     <table class="maptbl"><tbody id="stBody"></tbody></table>
     <div class="row" style="margin-top:6px"><button type="button" id="stAdd">+ เพิ่มจุดบริการ</button></div>
+    <label><input type="checkbox" id="optCars"> รถพยาบาลมาส่งคนไข้ ER และรถมารับคนไข้กลับบ้าน <small class="note">— ภาพเคลื่อนไหวเท่านั้น ไม่มีผลกับตัวเลข</small></label>
     <label><input type="checkbox" id="optStaff"> แสดงจำนวนเจ้าหน้าที่ที่ login HOSxP อยู่ในแต่ละจุด (แพทย์ · พยาบาล · ห้องยา · การเงิน) <small class="note">— จาก doctor_online ที่ใช้งานภายใน 15 นาที</small></label>
     <label><input type="checkbox" id="optBusy"> คนไข้ที่ HOSxP บอกว่า "กำลังรับบริการ" (cur_dep_busy) ในคลินิก → แสดงที่ห้องตรวจแพทย์</label>
     <label><input type="checkbox" id="optDeskTri"> แยกโต๊ะซักประวัติตามจุดซักประวัติที่มีเจ้าหน้าที่ login อยู่ <small class="note">— ถ้ากรองห้องไว้ ใช้จุดซักประวัติที่กรองแทน · แต่ละโต๊ะมีแถวรอของตัวเอง</small></label>
@@ -409,11 +410,16 @@ const BEDS=(()=>{ let q=0; try{ q=+new URLSearchParams(location.search).get('bed
   if(BED_S[q]) return q; let v=0; try{ v=+localStorage.getItem(LS_BEDS); }catch{} return BED_S[v]?v:60; })();
 const S=BED_S[BEDS];
 let AX=null, RAW=false;
-const SX=x=>RAW?x:AX?x+AX[0]*(S-1):x*S, SZ=z=>RAW?z:AX?z+AX[1]*(S-1):z*S;
+/* โถงกลางลึกขึ้น (ผู้ใช้ขอ 03/12/2569 "ขยายพื้นที่ส่วนรวม"): ทุกอย่างตั้งแต่แนว z >= ZF ของผังเดิม (ผนังหน้า ตู้ Kiosk ซุ้มทางเข้า/ออก
+   ลานหน้าอาคาร ถนน) เลื่อนออกไปด้านหน้าอีก FZS ม. → โถงรอได้พื้นที่โล่งเพิ่มแถบหน้าอาคาร (เก้าอี้รอไม่เพิ่ม) */
+const ZF=11.8, FZS=4*S, FZ=z=>z>=ZF?FZS:0;
+const SX=x=>RAW?x:AX?x+AX[0]*(S-1):x*S, SZ=z=>RAW?z:AX?z+AX[1]*(S-1)+FZ(AX[1]):z*S+FZ(z);
 function at(ax,az,fn){ const p=AX; AX=[ax,az]; try{ fn(); }finally{ AX=p; } }
 function raw(fn){ const p=RAW; RAW=true; try{ fn(); }finally{ RAW=p; } }
-const SP=p=>[p[0]*S,p[1]*S];                                            // จุดข้อมูล (ทางเดิน/พื้นที่รอ) คูณ S เต็ม
-const BX=24*S, BZ0=-16*S, BZ1=14*S, WALLZ=-4.5*S;
+const SP=p=>[p[0]*S,p[1]*S+FZ(p[1])];                                            // จุดข้อมูล (ทางเดิน/พื้นที่รอ) คูณ S เต็ม
+const BX=24*S, BZ0=-16*S, BZ1=14*S+FZS, WALLZ=-4.5*S;
+/* ห้องตรวจแพทย์ 2 ห้อง (อายุรกรรม | ศัลยกรรม) ยื่นออกไปด้านหลังอาคารถึง EXAM_Z0 (ผู้ใช้ขอ 03/12/2569 "ขยายห้องแพทย์ แบ่ง 2 ห้อง") */
+const EXAM_Z0=-22*S, EXAM_DX=3.5*S;
 
 /* ================================================================ renderer / scene */
 const container=$('scene');
@@ -514,18 +520,29 @@ const world=new THREE.Group(); scene.add(world);
 /* ---- ground ---- */
 const grass=new THREE.Mesh(tiledPlane(340*S,340*S,7),new THREE.MeshStandardMaterial({map:grassTex,roughness:1}));
 grass.position.y=-0.03; grass.receiveShadow=true; world.add(grass);
-raw(()=>box(world,48*S+0.8,0.32,30*S+0.8,mat('#cfcac0'),0,-0.32,-1*S,0,false));
-const floor=new THREE.Mesh(tiledPlane(48*S,30*S,3),new THREE.MeshStandardMaterial({map:tileTex,roughness:.5}));
-floor.position.set(0,0.004,-1*S); floor.receiveShadow=true; world.add(floor);
+raw(()=>box(world,48*S+0.8,0.32,30*S+FZS+0.8,mat('#cfcac0'),0,-0.32,-1*S+FZS/2,0,false));
+const floor=new THREE.Mesh(tiledPlane(48*S,30*S+FZS,3),new THREE.MeshStandardMaterial({map:tileTex,roughness:.5}));
+floor.position.set(0,0.004,-1*S+FZS/2); floor.receiveShadow=true; world.add(floor);
+raw(()=>box(world,14*S+0.8,0.32,BZ0-EXAM_Z0+0.4,mat('#cfcac0'),0,-0.32,(BZ0+EXAM_Z0)/2,0,false));
+{ const f=new THREE.Mesh(tiledPlane(14*S,BZ0-EXAM_Z0,3),floor.material); f.position.set(0,0.004,(BZ0+EXAM_Z0)/2); f.receiveShadow=true; world.add(f); }
 /* tint/ผนัง: รับพิกัดผังเดิม แล้วคูณ S ทั้งตำแหน่งและความยาว */
 function tint(x0,x1,z0,z1,color,tile=3,y=0.012){
-  if(!RAW){ x0*=S; x1*=S; z0*=S; z1*=S; }
+  if(!RAW){ x0*=S; x1*=S; z1=z1*S+FZ(z0); z0=z0*S+FZ(z0); }
   const m=new THREE.Mesh(tiledPlane(x1-x0,z1-z0,tile),new THREE.MeshStandardMaterial({map:tileTex,color,roughness:.55,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}));
   m.position.set((x0+x1)/2,y,(z0+z1)/2); m.receiveShadow=true; world.add(m); return m;
 }
-tint(-24,-15.5,-16,-4.5,'#e7dcf7'); tint(-15.5,-7,-16,-4.5,'#dfe4f6'); tint(-7,7,-16,-4.5,'#d9e9fb');
+tint(-24,-15.5,-16,-4.5,'#e7dcf7'); tint(-15.5,-7,-16,-4.5,'#dfe4f6'); tint(-7,0,-22,-4.5,'#d9e9fb'); tint(0,7,-22,-4.5,'#dde0f8');
 tint(7,15.5,-16,-4.5,'#d8f1e3'); tint(15.5,24,-16,-4.5,'#fae0ec');
-tint(-24,-17,1.6,14,'#fde2e2'); tint(-6.4,12.2,2.4,10.2,'#fbf1d2');
+/* ห้อง ER / ห้องบัตร (ผู้ใช้ขอ 03/12/2569) พิกัดคูณ S แล้ว
+   ER = มุมซ้ายหน้าอาคาร: ผนังหลัง ER_Z0 · ผนังขวา ER_X1 (ประตูเข้าโถงที่ ER_DZ) · ผนังหน้ามีประตูรถพยาบาลที่ AMB_X
+   ห้องบัตร = ห้องเจ้าหน้าที่หลังเคาน์เตอร์ (คนไข้ยืนรอหน้าเคาน์เตอร์ ไม่เข้าห้อง) */
+const ER_X1=Math.min(-17*S,-15*S-3.2), ER_Z0=1.6*S, ER_DZ=6.5*S, AMB_X=(-BX+ER_X1)/2, AMB_DW=1.5;
+const AMB_X_IN=AMB_X-5, AMB_X_OUT=AMB_X+3.2, AMB_BAY_Z=BZ1+3.2;              // ทางรถพยาบาลเข้า/ออก + จุดจอดหน้าประตู
+const REG={x0:-7*S-2.15,x1:-7*S+2.15,z0:10*S,z1:10*S+1.9};
+/* ผนังที่ห้ามเดินทะลุ (walkGrid) [x0,x1,z0,z1] — ประตูคือช่องที่เว้นไว้ */
+const BLOCKS=[[0,0,EXAM_Z0,WALLZ],[-BX-1,-7*S,EXAM_Z0-1,BZ0],[7*S,BX+1,EXAM_Z0-1,BZ0],[-BX,ER_X1,ER_Z0,ER_Z0],[ER_X1,ER_X1,ER_Z0,ER_DZ-1.4],[ER_X1,ER_X1,ER_DZ+1.4,BZ1],[REG.x0,REG.x1,REG.z0,REG.z1]];
+raw(()=>{ tint(-BX,ER_X1,ER_Z0,BZ1,'#fde2e2'); tint(REG.x0,REG.x1,REG.z0,REG.z1,'#fde9cf'); });
+tint(-6.4,12.2,2.4,10.2,'#fbf1d2');
 /* พื้นส่วนต่อขยายซ้าย/ขวา x ±24–37, z -13–7 (ขวา: ตรวจสุขภาพ / ไตเทียม · ซ้าย: ทันตกรรม / กายภาพ-แผนไทย) */
 for(const sx of [1,-1]){
   raw(()=>box(world,13*S+0.8,0.32,20*S+0.8,mat('#cfcac0'),sx*30.5*S,-0.32,-3*S,0,false));
@@ -533,13 +550,13 @@ for(const sx of [1,-1]){
 }
 tint(24,37,-13,-3.2,'#e9e3f8'); tint(24,37,0.2,7,'#d9f1ef');
 tint(-37,-24,-13,-3.2,'#e3f3df'); tint(-37,-24,0.2,7,'#e0ecfa');
-raw(()=>{ tint(-80*S,80*S,23*S,26*S,'#d3cec4',2,0.0); tint(-15*S-2,-15*S+2,14*S,23*S,'#dcd6cb',2,0.0); tint(19*S-2,19*S+2,14*S,23*S,'#dcd6cb',2,0.0); });
+raw(()=>{ tint(-80*S,80*S,23*S+FZS,26*S+FZS,'#d3cec4',2,0.0); tint(-15*S-2,-15*S+2,BZ1,23*S+FZS,'#dcd6cb',2,0.0); tint(19*S-2,19*S+2,BZ1,23*S+FZS,'#dcd6cb',2,0.0); });
 const road=new THREE.Mesh(new THREE.PlaneGeometry(240*S,6.2),mat('#525861',{roughness:.95}));
-road.rotation.x=-Math.PI/2; road.position.set(0,0.005,26*S+3.1); road.receiveShadow=true; world.add(road);
-raw(()=>box(world,240*S,0.16,0.3,mat('#bdb8ae'),0,-0.02,26*S+0.05,0,false));
+road.rotation.x=-Math.PI/2; road.position.set(0,0.005,26*S+FZS+3.1); road.receiveShadow=true; world.add(road);
+raw(()=>box(world,240*S,0.16,0.3,mat('#bdb8ae'),0,-0.02,26*S+FZS+0.05,0,false));
 {
   const ND=Math.round(40*S), dashes=new THREE.InstancedMesh(BOX,mat('#f4f4ef',{roughness:.8}),ND); const d=new THREE.Object3D();
-  for(let i=0;i<ND;i++){ d.position.set(-117*S+i*6,0.02,26*S+3.1); d.scale.set(2.6,0.02,0.18); d.updateMatrix(); dashes.setMatrixAt(i,d.matrix); }
+  for(let i=0;i<ND;i++){ d.position.set(-117*S+i*6,0.02,26*S+FZS+3.1); d.scale.set(2.6,0.02,0.18); d.updateMatrix(); dashes.setMatrixAt(i,d.matrix); }
   dashes.receiveShadow=true; world.add(dashes);
 }
 
@@ -558,7 +575,8 @@ const ANX={x0:BX,x1:37*S,z0:-13*S,z1:7*S,wa:-3.2*S,wb:0.2*S,dx:30.5*S};
 /* ANXL = ส่วนต่อขยายด้านซ้าย (ผู้ใช้ขอ 27/11/2569) ขนาดเท่าด้านขวา: ห้องหน้า = ทันตกรรม · ห้องหลัง = กายภาพ/กิจกรรมบำบัด/แผนไทย/แผนจีน */
 const ANXL={x0:-37*S,x1:-BX,z0:-13*S,z1:7*S,wa:-3.2*S,wb:0.2*S,dx:-30.5*S};
 const WINGS=[ANX,ANXL];
-wallX(-BX-0.15,BX+0.15,BZ0);
+wallX(-BX-0.15,-7*S,BZ0); wallX(7*S,BX+0.15,BZ0);                       // ผนังหลัง: เว้นช่วงห้องตรวจที่ยื่นออกไป
+wallX(-7*S-0.15,7*S+0.15,EXAM_Z0); wallZ(EXAM_Z0,BZ0,-7*S); wallZ(EXAM_Z0,BZ0,7*S); wallZ(EXAM_Z0,WALLZ,0);   // ห้องตรวจยื่น + ผนังแบ่ง 2 ห้อง
 for(const wx of [-BX,BX]){ wallZ(BZ0,-1.5*S-1.6,wx); wallZ(-1.5*S+1.6,BZ1,wx); }   // ผนังซ้าย/ขวาเว้นช่องเข้าส่วนต่อขยาย
 for(const W of WINGS){
   const ox=W===ANX?W.x1:W.x0;                                               // ผนังด้านนอกสุด
@@ -566,8 +584,16 @@ for(const W of WINGS){
   for(const z of [W.wa,W.wb]){ wallX(W.x0,W.dx-1.4,z,1.1,1.2); wallX(W.dx+1.4,W.x1,z,1.1,1.2); }
 }
 /* ผนังหน้าอาคาร: ช่องทางเข้า/ทางออกกว้าง 6 ม. เท่าเดิม (ซุ้มประตูขนาดจริง) */
-wallX(-BX-0.15,-15*S-3,BZ1,1.0,1.3); wallX(-15*S+3,19*S-3,BZ1,1.0,1.3); wallX(19*S+3,BX+0.15,BZ1,1.0,1.3);
-const CZ=-1.5*S, ROOM_WALLS=[-24,-15.5,-7,7,15.5,24].map(x=>x*S), DOORS=[-19.75,-11.25,0,11.25,19.75].map(x=>x*S);
+wallX(-BX-0.15,AMB_X-AMB_DW,BZ1,1.0,1.3); if(-15*S-3-(AMB_X+AMB_DW)>0.1) wallX(AMB_X+AMB_DW,-15*S-3,BZ1,1.0,1.3);   // ER: เว้นประตูรถพยาบาล
+wallX(-15*S+3,19*S-3,BZ1,1.0,1.3); wallX(19*S+3,BX+0.15,BZ1,1.0,1.3);
+/* ห้อง ER: ผนังทึบครึ่งล่าง + กระจกครึ่งบน มองเข้าไปเห็นเตียงจากกล้อง */
+function wallZg(z0,z1,x){ wallZ(z0,z1,x,1.1); raw(()=>box(world,0.08,1.2,z1-z0,glassM,x,1.2,(z0+z1)/2,0,false)); }
+wallX(-BX,ER_X1+0.15,ER_Z0,1.1,1.2); wallZg(ER_Z0,ER_DZ-1.4,ER_X1); wallZg(ER_DZ+1.4,BZ1,ER_X1);
+/* ห้องบัตร: ผนังข้าง/หลัง + กระจกช่องบริการเหนือเคาน์เตอร์ */
+wallX(REG.x0-0.15,REG.x1+0.15,REG.z1,1.1,1.2); wallZg(REG.z0+0.05,REG.z1,REG.x0); wallZg(REG.z0+0.05,REG.z1,REG.x1);
+raw(()=>{ box(world,REG.x1-REG.x0,1.25,0.06,glassM,(REG.x0+REG.x1)/2,1.15,REG.z0-0.02,0,false);
+  box(world,REG.x1-REG.x0+0.1,0.08,0.12,trimM,(REG.x0+REG.x1)/2,2.4,REG.z0-0.02); });
+const CZ=-1.5*S, ROOM_WALLS=[-24,-15.5,-7,7,15.5,24].map(x=>x*S), DOORS=[-19.75,-11.25,-3.5,3.5,11.25,19.75].map(x=>x*S);
 /* ห้องด้านใน 5 ห้อง: ผนังกั้นระหว่างห้อง + ผนังหน้าห้องเว้นช่องประตูกว้าง 2.8 ม. */
 for(const x of ROOM_WALLS.slice(1,-1)) wallZ(BZ0,WALLZ,x);
 { let x0=-BX; for(const d of DOORS){ wallX(x0,d-1.4,WALLZ,1.1,1.2); x0=d+1.4; } wallX(x0,BX,WALLZ,1.1,1.2); }
@@ -581,15 +607,20 @@ for(const x of ROOM_WALLS.slice(1,-1)) wallZ(BZ0,WALLZ,x);
 const CZ0=-1.5, rv=x=>[[x,CZ0],[x,-3.4],[x,-6.0]];
 const roomVia=x=>[[x,CZ],[x,WALLZ+1.1],[x,WALLZ-1.5]];   // x = พิกัดที่คูณ S แล้ว
 let ST=[
- {id:9,name:'ห้องฉุกเฉิน (ER)',sub:'ทางเข้า · คนไข้ ER',color:'#d63b3b',th:[15,30],pos:[-20,11.2],via:[[-16.4,CZ0],[-16.4,6.5]],fromEntry:[[-16.4,6.5]],rects:[[-21.9,-17.4,2.0,10.2]],seats:[]},
+ {id:9,name:'ห้องฉุกเฉิน (ER)',sub:'ทางเข้า · คนไข้ ER',color:'#d63b3b',th:[15,30],pos:[-20,11.2],via:[[-16.4,CZ0],[-16.4,6.5]],fromEntry:[[-16.4,6.5]],rects:[[-21.6,-18.8,3.5,11.6]],seats:[]},
  {id:4,name:'ห้องแล็บ',sub:'สั่ง Lab แล้ว · ห้องแล็บยังไม่รับ',color:'#a66ee0',th:[20,40],pos:[-19.75,-9.2],via:rv(-19.75),rects:[[-23.4,-16.1,-8.4,-5.2]],seats:[[-19.75,-9.15,Math.PI]]},
  {id:10,name:'ห้องเอกซเรย์',sub:'สั่ง X-ray แล้ว · ยังไม่รับเข้าห้อง',color:'#5b7fd6',th:[30,60],pos:[-11.25,-9.4],via:rv(-11.25),rects:[[-14.9,-7.6,-8.4,-5.2]],seats:[]},
- {id:5,name:'ห้องตรวจแพทย์',sub:'กำลังพบแพทย์',color:'#3d8fe0',th:[15,30],pos:[0,-9.1],via:[[0,CZ0],[0,-3.4],[0,-6.2]],rects:[[-6.2,-2.2,-14,-6],[1.8,6.2,-9.2,-5.6]],seats:[[0,-9.1,Math.PI]]},
+ /* โซนอายุรกรรม / ศัลยกรรม (ผู้ใช้กำหนด 03/12/2569): ห้องตรวจแบ่งซ้าย-ขวาของทางเดินกลางจากประตู
+    ซ้าย = อายุรกรรม (จุด 5 เดิม) · ขวา = ศัลยกรรม (จุด 16) · ซักประวัติแบ่งแบบเดียวกัน (3 ซ้าย / 15 ขวา) */
+ {id:5,name:'ห้องตรวจ อายุรกรรม',sub:'พบแพทย์ · ห้องอายุรกรรม',color:'#3d8fe0',th:[15,30],pos:[-3.5,-12],via:[[-3.5,CZ0],[-3.5,-3.4],[-3.5,-6.2]],rects:[[-6.4,-4.8,-10,-6],[-2.2,-0.6,-10,-6]],seats:[]},
+ {id:16,name:'ห้องตรวจ ศัลยกรรม',sub:'พบแพทย์ · ห้องศัลยกรรม',color:'#2453a6',th:[15,30],pos:[3.5,-12],via:[[3.5,CZ0],[3.5,-3.4],[3.5,-6.2]],rects:[[0.6,2.2,-10,-6],[4.8,6.4,-10,-6]],seats:[]},
  {id:6,name:'ห้องยา',sub:'รอรับยา',color:'#2fb38a',th:[20,40],pos:[11.25,-9.2],via:rv(11.25),rects:[[7.7,14.9,-8.4,-5.2],[12.6,17.4,1.6,9.8]],seats:[]},
  {id:7,name:'ห้องการเงิน',sub:'ชำระเงิน',color:'#e0679f',th:[10,20],pos:[19.75,-9.2],via:rv(19.75),rects:[[16.1,23.4,-8.4,-5.2],[20.6,23.4,1.6,10.6]],seats:[]},
- {id:3,name:'ซักประวัติ · รอตรวจ',sub:'หน้าห้องตรวจ · รอเรียกเข้าห้องตรวจ',color:'#d4aa1f',th:[30,60],pos:[0,2.1],via:[[-3,CZ0],[-3,2.4]],
-   /* ช่วงเช้าที่ ppbh รอซักประวัติ ~360 คน → ใช้โถงกลางเกือบทั้งหมด */
-   rects:[[-6,11.8,2.8,6.6],[-3,11.8,6.6,9.8],[-13.8,-8.4,1.6,6.2],[-13.8,-11.2,6.6,11.4],[-3,15,10.4,13.2]],seats:[]},
+ /* ช่วงเช้าที่ ppbh รอซักประวัติ ~360 คน → ใช้โถงกลางเกือบทั้งหมด · แบ่งที่ x = -1 (กลางแนวเคาน์เตอร์ซักประวัติ) */
+ {id:3,name:'ซักประวัติ อายุรกรรม',sub:'รอซักประวัติ / รอตรวจ · โซนอายุรกรรม',color:'#d4aa1f',th:[30,60],pos:[-7.4,2.1],via:[[-3,CZ0],[-3,2.4]],
+   rects:[[-6,-1.3,2.8,6.6],[-3,-1.3,6.6,9.8],[-13.8,-8.4,1.6,6.2],[-13.8,-11.2,6.6,11.4],[-3,-1.3,10.4,13.2]],seats:[]},
+ {id:15,name:'ซักประวัติ ศัลยกรรม',sub:'รอซักประวัติ / รอตรวจ · โซนศัลยกรรม',color:'#d9762b',th:[30,60],pos:[5.4,2.1],via:[[1,CZ0],[1,2.4]],
+   rects:[[-0.7,11.8,2.8,6.6],[-0.7,11.8,6.6,9.8],[-0.7,15,10.4,13.2]],seats:[]},
  {id:2,name:'ห้องบัตร / ลงทะเบียน',sub:'ทำบัตร · ตรวจสิทธิ',color:'#f29b38',th:[10,20],pos:[-7,10],via:[[-7.4,CZ0],[-7.4,6.6]],rects:[[-10.6,-3.6,7.0,9.6]],seats:[]},
  /* อาคารส่วนต่อขยายด้านขวา (ผู้ใช้กำหนด 26/11/2569): คนไข้ตรวจสุขภาพ / ไตเทียม แยกจากซักประวัติ+ห้องตรวจทั่วไป
     เข้าทางช่องผนังขวาของโถง (แนว CZ0) → ทางเดินในส่วนต่อขยาย → ห้องหน้า = ตรวจสุขภาพ · ห้องหลัง = ไตเทียม (ดู ANX) */
@@ -623,8 +654,8 @@ const byId={};
 /* done = เวลาที่คนไข้ใช้ที่จุดนี้จนย้ายออก (เห็นตั้งแต่เปิดหน้า) · nY/nR = จำนวนคนที่รอถึงเกณฑ์เหลือง/แดง */
 function initStation(s){ s.members=[]; s.count=0; s.over=0; s.max=0; s.avg=0; s.lvl=0; s.nY=0; s.nR=0; s.done=s.done||[]; s.labelKey=''; s.shown=false; }
 ST.forEach((s,i)=>{ byId[s.id]=s; s.no=i+1; initStation(s); });
-const ENTRY=[[-15*S,23*S+2.2],[-15*S,BZ1+0.6],[-15*S,BZ1-2.2]];
-const EXIT=[[19*S,CZ],[19*S,BZ1-2.4],[19*S,BZ1+1.6],[19*S,23*S+1.4]];
+const ENTRY=[[-15*S,23*S+FZS+2.2],[-15*S,BZ1+0.6],[-15*S,BZ1-2.2]];
+const EXIT=[[19*S,CZ],[19*S,BZ1-2.4],[19*S,BZ1+1.6],[19*S,23*S+FZS+1.4]];
 /* รุ่นของผังช่องนั่ง/ยืน — เพิ่มขึ้นเมื่อสร้างผังใหม่ (ย้าย/เพิ่ม/ซ่อนจุด) ช่องที่คนไข้จองไว้ (a.slotIx) จึงถือว่าหมดอายุ */
 let slotGen=0;
 
@@ -693,13 +724,18 @@ for(const bz of [3.4,6.6,9.8]){
   cyl(world,0.03,1.7,frameM,-22.5,0,bz+0.9); box(world,0.3,0.22,0.1,mat('#203040'),-22.5,1.6,bz+0.9,0,false);
 }
 });
-at(-20,14,()=>{
-box(world,3.2,0.95,0.8,deskM,-20,0,12.4);
-box(world,3.3,0.06,0.9,mat(SC(9),{roughness:.5}),-20,0.95,12.4);
-box(world,0.5,0.32,0.06,darkM,-19.3,1.01,12.6,0,false);
-npc(9,{shirt:'#fbfbfb',pants:'#3a6ea5',cap:true,hair:'#241a14'},-20,13.3,Math.PI);
-box(world,0.08,2.9,0.08,frameM,-21.7,0,13.5); box(world,0.08,2.9,0.08,frameM,-18.3,0,13.5);
-signBox(world,'ห้องฉุกเฉิน (ER)',SC(9),'#fff',3.6,0.62,-20,2.95,13.5);
+raw(()=>{
+const cx=ER_X1-2.0, cz=ER_Z0+1.15;                                    // เคาน์เตอร์พยาบาลชิดผนังหลัง หันเข้าห้อง
+box(world,3.0,0.95,0.8,deskM,cx,0,cz);
+box(world,3.1,0.06,0.9,mat(SC(9),{roughness:.5}),cx,0.95,cz);
+box(world,0.5,0.32,0.06,darkM,cx+0.6,1.01,cz-0.2,0,false);
+npc(9,{shirt:'#fbfbfb',pants:'#3a6ea5',cap:true,hair:'#241a14'},cx,cz-0.75,0);
+/* ประตูรถพยาบาล: ซุ้ม + ป้าย + พื้นจุดจอดและทางรถเข้า-ออกจากถนน */
+box(world,0.1,2.9,0.1,frameM,AMB_X-AMB_DW-0.1,0,BZ1); box(world,0.1,2.9,0.1,frameM,AMB_X+AMB_DW+0.1,0,BZ1);
+signBox(world,'ห้องฉุกเฉิน (ER) · ทางเข้ารถพยาบาล',SC(9),'#fff',3.6,0.62,AMB_X,2.95,BZ1);
+tint(AMB_X-6.4,AMB_X+4.4,BZ1+1.8,BZ1+4.6,'#c9c3ba',2,0.003);
+for(const dx of [AMB_X_IN,AMB_X_OUT]) tint(dx-1.3,dx+1.3,BZ1+1.8,26*S+FZS,'#c9c3ba',2,0.003);
+tint(AMB_X-2.8,AMB_X+2.8,BZ1+1.9,BZ1+4.5,'#f2d4d4',2,0.005);
 });
 at(-15,14,()=>{
 for(const sx of [-16.6,-13.4]) for(const sz of [12.2,13.4]){ cyl(world,0.06,0.95,frameM,sx,0,sz); sph(world,0.08,frameM,sx,0.98,sz); }
@@ -794,26 +830,26 @@ box(world,0.06,0.6,1.2,glassM,-14.7,1.25,-13.4,0,false);
 npc(10,{shirt:'#9db4e8',pants:'#9db4e8',hair:'#2a211c'},-14.0,-12.6,Math.PI/2);
 });
 /* ห้องตรวจแพทย์ */
-door(0,-4.5,SC(5),'ห้องตรวจแพทย์');
+door(-3.5,-4.5,SC(5),'ห้องตรวจ อายุรกรรม'); door(3.5,-4.5,SC(16),'ห้องตรวจ ศัลยกรรม');
 /* โต๊ะแพทย์ เตียงตรวจ ม่าน (ซ่อนเมื่อแยกโต๊ะตามห้องตรวจที่แพทย์ login — buildDesks) */
 const examFurn=grab(()=>{
-at(0,-9.1,()=>{
-box(world,2.2,0.76,1.0,woodM,0,0,-10.6);
-box(world,0.7,0.45,0.06,darkM,0.55,0.95,-10.85,-0.3);
-box(world,0.12,0.2,0.12,darkM,0.55,0.76,-10.85,0,false);
-box(world,0.5,0.03,0.35,mat('#ffffff'),-0.45,0.76,-10.4,0.2,false);
-cyl(world,0.25,0.47,mat('#3d6f9f',{roughness:.6}),0,0,-9.1);
-chair(0,-12.4,0);
-npc(5,{shirt:'#fbfbfb',pants:'#2c3e5a',coat:true,steth:true,hair:'#3a2b20'},0,-11.7,0);
+for(const [rx,pid] of [[-3.5,5],[3.5,16]]){ const bx=rx+(rx<0?-2.2:2.2), cx=rx+(rx<0?-1.0:1.0);
+at(rx,-13.1,()=>{
+box(world,2.2,0.76,1.0,woodM,rx,0,-14.6);
+box(world,0.7,0.45,0.06,darkM,rx+0.55,0.95,-14.85,-0.3);
+box(world,0.12,0.2,0.12,darkM,rx+0.55,0.76,-14.85,0,false);
+box(world,0.5,0.03,0.35,mat('#ffffff'),rx-0.45,0.76,-14.4,0.2,false);
+cyl(world,0.25,0.47,mat('#3d6f9f',{roughness:.6}),rx,0,-13.1);
+chair(rx,-16.4,0);
+npc(pid,{shirt:'#fbfbfb',pants:'#2c3e5a',coat:true,steth:true,hair:rx<0?'#3a2b20':'#1d1714'},rx,-15.7,0);
+box(world,1.0,0.66,2.2,mat('#6fa9c4',{roughness:.6}),bx,0,-18.2);
+box(world,1.04,0.14,2.24,mat('#ffffff'),bx,0.66,-18.2);
+box(world,0.7,0.12,0.4,mat('#dfeef6'),bx,0.8,-19.05);
+box(world,0.05,1.9,2.6,mat('#a9dcc4',{roughness:.9}),cx,0.2,-17.9);
+box(world,0.06,0.06,2.8,frameM,cx,2.15,-17.9,0,false);
 });
-at(4.6,-12.2,()=>{
-box(world,1.0,0.66,2.2,mat('#6fa9c4',{roughness:.6}),4.6,0,-12.2);
-box(world,1.04,0.14,2.24,mat('#ffffff'),4.6,0.66,-12.2);
-box(world,0.7,0.12,0.4,mat('#dfeef6'),4.6,0.8,-13.05);
-box(world,0.05,1.9,2.6,mat('#a9dcc4',{roughness:.9}),3.2,0.2,-11.9);
-box(world,0.06,0.06,2.8,frameM,3.2,2.15,-11.9,0,false);
-});
-plant(-5.8,-15);
+}
+plant(-6.2,-21.2); plant(6.2,-21.2);
 });
 /* ห้องยา (ครึ่งซ้ายของห้องยาเดิม) */
 door(11.25,-4.5,SC(6),'ห้องยา — รับยา');
@@ -960,9 +996,9 @@ function tree(x,z,s=1){
   const c=new THREE.Mesh(crownG,(Math.round(x+z)&1)?crownA:crownB); c.position.y=2.6; c.castShadow=true; g.add(c);
   const c2=new THREE.Mesh(crownG,crownA); c2.position.set(0.5,3.4,0.2); c2.scale.setScalar(0.65); c2.castShadow=true; g.add(c2);
 }
-[[-31,10.5],[-41,-3],[-30,-17],[31,10.5],[41,-3],[30,-17],[-8,20],[5,21],[11,20.5],[-26,20],[27,20.5],[-20,-21],[-4,-22],[12,-21],[26,-22],[-39,12,1.3],[42,-10,1.3],[-42,-12,1.1],[42,14,1.2],[-22,36,1.2],[8,36,1.3],[34,35,1.1]].forEach(a=>tree(a[0],a[1],a[2]||1));
+[[-31,10.5],[-41,-3],[-30,-17],[31,10.5],[41,-3],[30,-17],[-8,20],[5,21],[11,20.5],[-26,20],[27,20.5],[-20,-21],[-3,-27],[12,-21],[26,-22],[-39,12,1.3],[42,-10,1.3],[-42,-12,1.1],[42,14,1.2],[-22,36,1.2],[8,36,1.3],[34,35,1.1]].forEach(a=>tree(a[0],a[1],a[2]||1));
 const lampM=new THREE.MeshStandardMaterial({color:'#fff7d6',emissive:'#ffe9a8',emissiveIntensity:.6});
-for(const lx of [-30,-6,8,30]) at(lx,23.5,()=>{ raw(()=>{ cyl(world,0.08,3.4,postM,lx*S,0,23.5*S); sph(world,0.25,lampM,lx*S,3.5,23.5*S); }); });
+for(const lx of [-30,-6,8,30]) at(lx,23.5,()=>{ raw(()=>{ cyl(world,0.08,3.4,postM,lx*S,0,23.5*S+FZS); sph(world,0.25,lampM,lx*S,3.5,23.5*S+FZS); }); });
 at(24.5,24.4,()=>{
 for(const px of [22.6,26.4]) cyl(world,0.08,2.6,postM,px,0,24.6);
 box(world,4.4,0.1,1.6,new THREE.MeshStandardMaterial({color:'#9fd3c4',transparent:true,opacity:.55,depthWrite:false}),24.5,2.6,24.3,0,false);
@@ -1025,8 +1061,12 @@ const TRI_X=[-13.8*S,11.8*S], TRI_ROW_Z=2.1*S-1.1, TRI_LANE_MIN=1.2;   // แน
 /* ทางเดินหน้าแถวโต๊ะ (ระหว่างเก้าอี้คนไข้ที่โต๊ะกับแถวรอ) · ฉากกั้นปิดช่องระหว่างโต๊ะ → ข้ามแถวโต๊ะได้ที่หัว/ท้ายแถวเท่านั้น */
 const TRI_WALK=TRI_ROW_Z+1.35, TRI_LANE_Z=Math.max(2.3*S,TRI_ROW_Z+1.9), TRI_CROSS=[TRI_X[0]-0.6,TRI_X[1]+0.6];
 const TRI_HALL=[[TRI_X[0],TRI_X[1],TRI_LANE_Z,6.6*S],[-3*S,11.8*S,6.6*S,9.8*S],[-13.8*S,-11.2*S,6.6*S,11.4*S]];
-const TRI_BACK=[[-3*S,15*S,10.4*S,13.2*S]];
-const EXAM_BOX=[-7*S+0.7,7*S-0.7,BZ0+0.7,WALLZ-0.8], EXAM_AISLE=1.15, EXAM_CW=2.4, EXAM_CH=1.95, EXAM_FRONT=2.0;
+/* โซน: ซักประวัติ 3 = อายุรกรรม (แถวโต๊ะซ้ายของ TRI_MID) · 15 = ศัลยกรรม (ขวา) · ห้องตรวจ 5 = ซ้ายทางเดินกลาง · 16 = ขวา
+   ระหว่างสองโซนเว้นช่องข้ามแถวโต๊ะ (TRI_MID) ให้เดินเข้าแถวของโซนได้จากตรงกลางด้วย */
+const TRI_MID=-1*S, TRI_GAP=0.65, TRI_PIDS=[3,15], EXAM_PIDS=[5,16], ZONE_PIDS=[3,5,15,16];
+const TRI_BACK_OF={3:[[-13.8*S,-11.2*S,6.6*S,11.4*S],[-3*S,TRI_MID-0.3,10.4*S,13.2*S]],15:[[TRI_MID+0.3,15*S,10.4*S,13.2*S]]};
+const RE_SURG=/ศัลย|กระดูก|ortho|surg/i;
+const EXAM_BOX=[-7*S+0.7,7*S-0.7,EXAM_Z0+0.7,WALLZ-0.8], EXAM_AISLE=0.9, EXAM_CW=2.4, EXAM_CH=1.95, EXAM_FRONT=2.0;
 const PH_C=[11.25*S,-9.2*S-1.3], PH_ROOM=(15.5-7)*S-1.2;               // กลางเคาน์เตอร์ห้องยาเดิม · ความกว้างห้อง
 const RE_TRI=/ซักประวัติ|คัดกรอง|screen|triage|จุดแรกรับ/i, RE_POST=/หลังพบแพทย์|หลังตรวจ/;
 let deskKey='', deskByDep=new Map();
@@ -1048,32 +1088,35 @@ function shortDep(cd){
   return n.replace(/^\s*\d+\s*/,'').replace(/^(จุด)?ซักประวัติ\s*/,'').replace(/^ห้องตรวจ\s*/,'').trim()||n;
 }
 const triCap=()=>Math.max(1,Math.floor((TRI_X[1]-TRI_X[0])/TRI_LANE_MIN));
+/* ห้องตรวจแต่ละห้อง: ผนังซ้าย-ขวา · ทางเดินกลางห้อง (แนวประตู) */
+const EXAM_ROOM={5:{x0:-7*S+0.7,x1:-0.5,cx:-EXAM_DX},16:{x0:0.5,x1:7*S-0.7,cx:EXAM_DX}};
 function examGrid(){
-  const [x0,x1,z0,z1]=EXAM_BOX, bw=(x1-x0)/2-EXAM_AISLE, half=Math.max(1,Math.floor(bw/EXAM_CW));
+  const [,,z0,z1]=EXAM_BOX, R=EXAM_ROOM[5], bw=Math.min(R.cx-EXAM_AISLE-R.x0,R.x1-R.cx-EXAM_AISLE), half=Math.max(1,Math.floor(bw/EXAM_CW));
   const rows=Math.max(1,Math.floor((z1-EXAM_FRONT-z0)/EXAM_CH));
   return {half,cols:half*2,rows,cap:half*2*rows,bw};
 }
 /* ที่รอรวมของห้องตรวจเมื่อแยกโต๊ะ: หน้าประตูด้านใน + แนวหน้าผนังห้องตรวจด้านนอก (ระหว่างผนังกับทางเดินหลัก) */
-function examFront(){
-  const [x0,x1,,z1]=EXAM_BOX, oz0=WALLZ+0.75, oz1=CZ-0.75;
-  const r=[[x0+0.3,-EXAM_AISLE,z1-1.8,z1],[EXAM_AISLE,x1-0.3,z1-1.8,z1]];
-  if(oz1-oz0>=0.5) r.push([-7*S+0.5,-1.6,oz0,oz1],[1.6,7*S-0.5,oz0,oz1]);
+function examFront(pid){
+  const z1=EXAM_BOX[3], oz0=WALLZ+0.75, oz1=CZ-0.75, R=EXAM_ROOM[pid===16?16:5], sg=pid===16?1:-1;
+  const r=[[R.x0+0.3,R.cx-EXAM_AISLE,z1-1.8,z1],[R.cx+EXAM_AISLE,R.x1-0.3,z1-1.8,z1]];
+  if(oz1-oz0>=0.5) r.push(sg<0?[-7*S+0.5,R.cx-1.6,oz0,oz1]:[R.cx+1.6,7*S-0.5,oz0,oz1]);
   return r;
 }
 /* พื้นที่รอของจุดหลักเมื่อมีโต๊ะย่อย: ซักประวัติเหลือแถบในสุดของโถง · ห้องตรวจเหลือหน้าประตูด้านใน */
 function applyDeskArea(s){
   const on=!!(s.kids&&s.kids.length);
-  if(s.id===3) s.rects=on?TRI_BACK.map(r=>r.slice()):s.defRects.slice();
-  else if(s.id===5){ s.rects=on?examFront():s.defRects.slice(); s.seats=on?[]:s.defSeats.slice(); }
+  if(TRI_PIDS.includes(s.id)) s.rects=on?TRI_BACK_OF[s.id].map(r=>r.slice()):s.defRects.slice();
+  else if(EXAM_PIDS.includes(s.id)){ s.rects=on?examFront(s.id):s.defRects.slice(); s.seats=on?[]:s.defSeats.slice(); }
 }
 /* ชุดแผนกที่ควรมีโต๊ะ: กรองห้องไว้ → ตามที่กรอง · ไม่กรอง → แผนกที่มีคน login อยู่ (ไม่มีข้อมูล login → แผนกที่มีคนไข้)
    โต๊ะที่ยังมีคนไข้รออยู่ไม่หายไปแค่เพราะ login หลุดช่วงสั้น ๆ · เกินที่วางได้ → เลือกแผนกที่มีคนไข้มากก่อน */
 function deskWanted(){
-  const o=state.opt, fCur=new Set(o.view.cur), out={3:[],5:[]};
+  const o=state.opt, fCur=new Set(o.view.cur), out={3:[],5:[],15:[],16:[]};
   const logged=new Set((state.staffRaw||[]).filter(x=>x.n>0).map(x=>x.dep)), useLogin=state.staffOk&&!state.rp;
   const pts=new Map();
   for(const r of state.rows){ if(str(val(r,'an'))) continue; const cd=str(val(r,'cd')); pts.set(cd,(pts.get(cd)||0)+1); }
-  for(const [pid,on,cap,pred] of [[3,o.deskTri,triCap(),isTriDep],[5,o.deskExam,examGrid().cap,()=>true]]){
+  const hc=Math.max(1,Math.floor(triCap()/2)), ec=examGrid().cap;     // แต่ละโซนได้ครึ่งแถว/ครึ่งห้อง
+  for(const [pid,on,cap,pred] of [[3,o.deskTri,hc,isTriDep],[15,o.deskTri,hc,isTriDep],[5,o.deskExam,ec,()=>true],[16,o.deskExam,ec,()=>true]]){
     const P=BUILTIN.find(s=>s.id===pid);
     if(!on||!P||P.off) continue;
     const cands=[...state.dep.keys()].filter(cd=>cd&&stationOfDep(cd)===pid&&pred(cd));
@@ -1095,7 +1138,7 @@ function dPerson(o,x,z,yaw){ const p=makePerson(o); p.root.position.set(x,0,z); 
 const HAIRS=['#2a211c','#1d1714','#3a2a1e','#241a14','#2b1d16'];
 function mkDesk(cd,P,pos,via,rects,seats){
   const s={id:10000+(/^\d+$/.test(cd)?parseInt(cd,10):hashStr(cd)%9000),desk:true,parent:P.id,dep:cd,code:cd,name:shortDep(cd),
-    sub:(P.id===3?'จุดซักประวัติ ':'ห้องตรวจ ')+cd,color:P.color,pos,via,rects,seats,th:P.th};
+    sub:(TRI_PIDS.includes(P.id)?'จุดซักประวัติ ':'ห้องตรวจ ')+cd,color:P.color,pos,via,rects,seats,th:P.th};
   initStation(s); return s;
 }
 function clearDeskLayer(){
@@ -1105,18 +1148,22 @@ function clearDeskLayer(){
 /* สร้างโต๊ะ/ช่องจ่ายยาใหม่ถ้าชุดเปลี่ยน → คืน true (ผู้เรียกต้อง applyStations ต่อ) */
 function buildDesks(want){
   const nPh=Math.max(1,Math.min(12,(state.opt.phWin|0)||5));
-  const key=JSON.stringify([want[3],want[5],nPh]);
+  const key=JSON.stringify([want[3],want[15],want[5],want[16],nPh]);
   if(key===deskKey) return false;
-  deskKey=key; state.deskPrev={3:want[3].slice(),5:want[5].slice()};
+  deskKey=key; state.deskPrev={3:want[3].slice(),15:want[15].slice(),5:want[5].slice(),16:want[16].slice()};
   clearDeskLayer();
-  const desks=[], P3=BUILTIN.find(s=>s.id===3), P5=BUILTIN.find(s=>s.id===5), P6=BUILTIN.find(s=>s.id===6);
+  const desks=[], P6=BUILTIN.find(s=>s.id===6), PB=id=>BUILTIN.find(s=>s.id===id);
   /* ---- โต๊ะซักประวัติ: แบ่งแนวหน้าโถงเป็นช่องเท่า ๆ กัน โต๊ะละช่อง · เดินเข้าแถวทางช่องว่างระหว่างโต๊ะ ---- */
-  const nT=want[3].length;
-  if(nT){
-    const [X0,X1]=TRI_X, w=(X1-X0)/nT, z=TRI_ROW_Z;
+  const nT=want[3].length+want[15].length;
+  for(const pid of TRI_PIDS){
+    const P3=PB(pid), list=want[pid], n=list.length; if(!n) continue;
+    /* อายุรกรรม = ซ้ายของช่องกลาง · ศัลยกรรม = ขวา · ข้ามแถวโต๊ะได้ที่หัว/ท้ายของโซน (ช่องกลางใช้ร่วมกัน) */
+    const X0=pid===3?TRI_X[0]:TRI_MID+TRI_GAP, X1=pid===3?TRI_MID-TRI_GAP:TRI_X[1], w=(X1-X0)/n, z=TRI_ROW_Z;
+    const ends=pid===3?[TRI_CROSS[0],TRI_MID]:[TRI_MID,TRI_CROSS[1]];
     /* ฉากกั้นระหว่างจุด: ตั้งตามแนวแบ่งช่อง ตั้งแต่หลังพยาบาลถึงหลังเก้าอี้คนไข้ (+หัว/ท้ายแถว) */
-    for(let i=0;i<=nT;i++) screenPanel(X0+i*w,z-1.05,X0+i*w,z+1.1,1.55);
-    want[3].forEach((cd,i)=>{
+    for(let i=0;i<=n;i++) screenPanel(X0+i*w,z-1.05,X0+i*w,z+1.1,1.55);
+    signBox(deskLayer,pid===3?'อายุรกรรม':'ศัลยกรรม',P3.color,'#fff',Math.min(2.4,X1-X0),0.42,(X0+X1)/2,2.15,z-1.25);
+    list.forEach((cd,i)=>{
       const xa=X0+i*w, xb=xa+w, cx=(xa+xb)/2, dw=Math.min(1.5,w*0.62);
       dBox(dw,0.76,0.55,deskM,cx,0,z); dBox(dw+0.06,0.05,0.6,deskTop(P3.color),cx,0.76,z,0,false);
       dBox(0.42,0.28,0.05,darkM,cx-dw*0.18,0.81,z-0.12,0,false);
@@ -1124,18 +1171,23 @@ function buildDesks(want){
       dChair(cx,z+0.75,Math.PI);
       const rects=TRI_HALL.map(([a,b,c,d])=>[Math.max(a,xa+0.05),Math.min(b,xb-0.05),c,d]).filter(r=>r[1]-r[0]>=0.5);
       /* จากทางเดินหลักไปหัว/ท้ายแถวที่ใกล้กว่า → เดินตามทางเดินหน้าแถวโต๊ะ → เข้าช่องของตัวเอง */
-      const ex=i<nT/2?TRI_CROSS[0]:TRI_CROSS[1];
+      const ex=i<n/2?ends[0]:ends[1];
       desks.push(mkDesk(cd,P3,[cx,z+0.75],[[ex,CZ],[ex,TRI_WALK],[cx,TRI_WALK]],rects,[[cx,z+0.75,Math.PI]]));
     });
   }
   /* ---- โต๊ะแพทย์: ตารางในห้องตรวจ ซ้าย/ขวาของทางเดินกลาง · แถวแรกชิดผนังใน · แพทย์หันออกหาประตู ---- */
-  const nE=want[5].length;
+  const nE=want[5].length+want[16].length;
   if(nE){
-    const [x0,,z0,z1]=EXAM_BOX, G=examGrid(), cw=G.bw/G.half, rows=Math.ceil(nE/G.cols);
+    const [,,z0,z1]=EXAM_BOX, G=examGrid();
+    const rows=Math.max(1,...EXAM_PIDS.map(id=>Math.ceil(want[id].length/G.cols)));
     const ch=Math.min(3.2,(z1-EXAM_FRONT-z0)/rows);
-    want[5].forEach((cd,i)=>{
-      const col=i%G.cols, row=Math.floor(i/G.cols), left=col<G.half, k=left?col:col-G.half;
-      const xa=left?x0+k*cw:EXAM_AISLE+k*cw, xb=xa+cw, cx=(xa+xb)/2, za=z0+row*ch, zb=za+ch;
+    for(const pid of EXAM_PIDS){ const P=PB(pid);
+      if(want[pid].length) signBox(deskLayer,pid===5?'ห้องตรวจ อายุรกรรม':'ห้องตรวจ ศัลยกรรม',P.color,'#fff',2.6,0.42,EXAM_ROOM[pid].cx,2.25,z0-0.45); }
+    /* แต่ละห้อง: โต๊ะซ้าย/ขวาของทางเดินกลางห้อง (แนวประตูห้อง) */
+    EXAM_PIDS.forEach(pid=>{ const P5=PB(pid), R=EXAM_ROOM[pid]; want[pid].forEach((cd,i)=>{
+      const col=i%G.cols, left=col<G.half, k=left?col:col-G.half, row=Math.floor(i/G.cols);
+      const cw=left?(R.cx-EXAM_AISLE-R.x0)/G.half:(R.x1-R.cx-EXAM_AISLE)/G.half;
+      const xa=left?R.x0+k*cw:R.cx+EXAM_AISLE+k*cw, xb=xa+cw, cx=(xa+xb)/2, za=z0+row*ch, zb=za+ch;
       const dz=za+0.75, pz=dz+0.7, dw=Math.min(1.2,cw*0.55);
       dBox(dw,0.76,0.6,woodM,cx,0,dz); dBox(dw+0.04,0.04,0.64,deskTop(P5.color),cx,0.76,dz,0,false);
       dBox(0.5,0.32,0.05,darkM,cx+dw*0.22,0.8,dz-0.18,0,false);
@@ -1148,9 +1200,9 @@ function buildDesks(want){
       if(!left&&k>0) screenPanel(xa,za,xa,pz-0.25,1.75);
       const wr=[[xa+0.15,xb-0.15,pz+0.55,zb-0.1]].filter(r=>r[3]-r[2]>=0.45);
       /* ลอดประตู → ทางเดินกลาง → เลี้ยวเข้าแถวของโต๊ะตัวเองที่ด้านหน้าเก้าอี้คนไข้ ไม่เดินทะลุฉากของแถวอื่น */
-      const ax=left?-EXAM_AISLE+0.35:EXAM_AISLE-0.35;
-      desks.push(mkDesk(cd,P5,[cx,pz],[...P5.via,[ax,pz+0.45]],wr,[[cx,pz,Math.PI]]));
-    });
+      const ax=left?R.cx-EXAM_AISLE+0.35:R.cx+EXAM_AISLE-0.35;
+      desks.push(mkDesk(cd,P5,[cx,pz],[...P5.via.slice(0,3),[ax,pz+0.45]],wr,[[cx,pz,Math.PI]]));
+    }); });
   }
   /* ---- ช่องจ่ายยา N ช่อง: เคาน์เตอร์ยาวตามจำนวนช่อง (ไม่เกินความกว้างห้อง) + เภสัชกรประจำช่อง + ป้ายเลขช่อง ---- */
   {
@@ -1175,7 +1227,7 @@ function buildDesks(want){
 }
 /* แผนกปัจจุบันมีโต๊ะของตัวเอง → ไปโต๊ะนั้น · ไม่มี → อยู่ที่รอรวมของจุดหลัก */
 function deskFor(s,cd){
-  if(s!==3&&s!==5) return s;
+  if(!ZONE_PIDS.includes(s)) return s;
   const d=deskByDep.get(cd);
   return d&&d.parent===s&&byId[d.id]?d.id:s;
 }
@@ -1184,7 +1236,7 @@ function deskFor(s,cd){
    ใช้ถนนเส้นเดิม (z = 26*S+3.1 กว้าง 6.2 ม.) · ไทยชิดซ้าย: วิ่งไป +x อยู่เลนฝั่งอาคาร (z น้อยกว่า)
    สร้างหลัง mergeStatic และตั้ง userData.dyn ไว้ จะได้ไม่ถูกรวมเป็นก้อนเดียวกับฉากที่อยู่นิ่ง
    รถไม่ทอดเงา เพราะ shadow map ของฉากนี้วาดครั้งเดียวแล้วค้างไว้ (เงาจะติดค้างกลางถนน) */
-const ROAD_Z=26*S+3.1, ROAD_HALF=112*S, LANE_OFF=1.55;
+const ROAD_Z=26*S+FZS+3.1, ROAD_HALF=112*S, LANE_OFF=1.55;
 const CAR_PAINT=['#e4e7ea','#39434f','#b4404c','#2f6f97','#d79b3a','#3c8f6d','#7f8893'].map(c=>mat(c,{roughness:.45,metalness:.2}));
 const TYRE_M=mat('#1a1e22',{roughness:.95}), CAR_GLASS=mat('#2b3b47',{roughness:.25,metalness:.3}),
       LAMP_M=mat('#fff3d0',{roughness:.3}), TAIL_M=mat('#c9404c',{roughness:.4}), CAR_DARK=mat('#2a3139',{roughness:.6});
@@ -1252,14 +1304,112 @@ function trafficStep(dt){
     for(let i=0;i<list.length;i++){
       const c=list[i], ahead=list[i+1];
       const gap=ahead?Math.abs(ahead.x-c.x)-(ahead.len+c.len)/2:999;
-      const want=gap<7?c.vMax*Math.max(0,Math.min(1,(gap-1.5)/5.5)):c.vMax;
-      c.v+=Math.max(-14*dt,Math.min(4*dt,want-c.v));
+      let want=gap<7?c.vMax*Math.max(0,Math.min(1,(gap-1.5)/5.5)):c.vMax;
+      if(c.stopX!=null){                                                   // รถพยาบาล/รถรับคน: ชะลอแล้วจอดที่ stopX
+        const dist=(c.stopX-c.x)*dir;
+        if(dist<=0.2){ want=0; if(c.v<0.6&&!c.stopped){ c.v=0; c.stopped=true; if(c.onStop) c.onStop(c); } }
+        else want=Math.min(want,Math.max(1.2,Math.sqrt(2*4.5*dist)));
+      }
+      if(c.stopped) want=0;
+      c.v+=Math.max(-14*dt,Math.min(4*dt,want-c.v)); if(c.stopped) c.v=0;
       c.x+=c.v*dt*dir;
-      if(c.x>ROAD_HALF) c.x=-ROAD_HALF; else if(c.x<-ROAD_HALF) c.x=ROAD_HALF;
+      if(c.x>ROAD_HALF||c.x<-ROAD_HALF){
+        if(c.temp){ c.gone=true; world.remove(c.obj); if(c.onGone) c.onGone(c); continue; }
+        c.x=c.x>ROAD_HALF?-ROAD_HALF:ROAD_HALF;
+      }
       c.spin+=c.v*dt/0.34;
       c.obj.position.x=c.x;
       for(const w of c.wheels) w.rotation.x=c.spin;
     }
+  }
+  for(let i=traffic.length-1;i>=0;i--) if(traffic[i].gone) traffic.splice(i,1);
+  ambStep(dt); pickupStep(dt);
+}
+/* ================================================================ รถพยาบาลส่งคนไข้ ER / รถมารับคนไข้กลับบ้าน (ผู้ใช้ขอ 03/12/2569)
+   รถพยาบาล: วิ่งมาตามเลนฝั่งอาคาร → เลี้ยวเข้าทาง AMB_X_IN → จอดหน้าประตู ER → คนไข้ลงเดินเข้าห้อง → ออกทาง AMB_X_OUT กลับเข้าถนน
+   รถรับกลับบ้าน: คนไข้เดินออกทางออกไปยืนที่ขอบทางเท้า → รถ (1 คัน/1–2 คน) วิ่งมาจอดชิดขอบ → ขึ้นรถ → รถออกไป
+   รถจอดอยู่ในเลน รถคันหลังจึงหยุดรอตามระยะห่างเดิมของ trafficStep · ปิดได้ในตั้งค่า (opt.cars) */
+const LANE_IN=ROAD_Z-LANE_OFF, CURB_Z=26*S+FZS-0.55, CURB_X0=19*S-1.2, PK_MAX=5, PK_HOLD=2.4, AMB_HOLD=3.2;
+const ambQ=[], curbQ=[], pickups=[]; let curbN=0;
+const carsOn=()=>{ try{ return state.opt.cars!==false&&!reduceMotion; }catch{ return false; } };
+function buildAmb(){
+  const g=new THREE.Group(); g.userData.dyn=true; const ws=[];
+  const white=mat('#f7f8f8',{roughness:.4}), red=mat('#d63b3b',{roughness:.45});
+  tWheel(g,0.36,-0.86,1.65,ws); tWheel(g,0.36,0.86,1.65,ws); tWheel(g,0.36,-0.86,-1.65,ws); tWheel(g,0.36,0.86,-1.65,ws);
+  tBox(g,2.0,1.9,5.3,white,0,0.42,0);
+  tBox(g,1.9,0.5,0.12,CAR_GLASS,0,1.55,2.6);
+  tBox(g,0.1,0.42,1.1,CAR_GLASS,-1.0,1.55,1.75); tBox(g,0.1,0.42,1.1,CAR_GLASS,1.0,1.55,1.75);
+  tBox(g,2.04,0.26,5.34,red,0,0.95,0);                                      // แถบแดงรอบคัน
+  for(const sx of [-1.02,1.02]){ tBox(g,0.04,0.7,0.22,red,sx,1.35,-0.7); tBox(g,0.04,0.22,0.7,red,sx,1.59,-0.7); }   // กาชาด
+  tBox(g,0.22,0.7,0.04,red,0,1.35,-2.67); tBox(g,0.7,0.22,0.04,red,0,1.59,-2.67);
+  tBox(g,0.3,0.16,0.1,LAMP_M,-0.7,0.66,2.66); tBox(g,0.3,0.16,0.1,LAMP_M,0.7,0.66,2.66);
+  const lr=new THREE.MeshStandardMaterial({color:'#ff3b3b',emissive:'#ff2020',emissiveIntensity:0}),
+        lb=new THREE.MeshStandardMaterial({color:'#3b6bff',emissive:'#2050ff',emissiveIntensity:0});
+  tBox(g,0.7,0.2,0.32,lr,-0.42,2.32,1.9); tBox(g,0.7,0.2,0.32,lb,0.42,2.32,1.9);
+  g.visible=false; world.add(g);
+  return {obj:g,kind:'amb',len:5.4,wheels:ws,spin:0,dir:1,x:0,v:0,vMax:13,lr,lb,mode:'idle',flash:0};
+}
+const amb=buildAmb();
+function ambDrive(pts,next){ amb.mode='drive'; amb.path=mkPath(pts); amb.d=0; amb.next=next; }
+function ambUnload(){
+  const list=ambQ.splice(0,4).filter(a=>!a.dead&&a.ride);
+  list.forEach((a,i)=>{
+    a.ride=false; a.x=AMB_X-1.2+i*0.8; a.z=BZ1+2.0; a.yaw=Math.PI; a.sc=0.2;
+    if(!a.slot){ a.path=null; return; }
+    const s=byId[a.st], pts=[[a.x,a.z],[AMB_X,BZ1+0.9],[AMB_X,BZ1-1.6]];
+    if(a.st!==9&&s) pts.push(...viaFor(s,a.slot.z));
+    pts.push([a.slot.x,a.slot.z]);
+    a.path=mkPath(joinPath(pts)); a.d=0; a.stopD=null;
+  });
+  amb.mode='hold'; amb.hold=AMB_HOLD;
+}
+function ambStep(dt){
+  for(let i=ambQ.length-1;i>=0;i--) if(ambQ[i].dead||!ambQ[i].ride) ambQ.splice(i,1);
+  if(amb.mode==='idle'){
+    if(!ambQ.length) return;
+    if(!carsOn()){ ambQ.splice(0).forEach(a=>{ a.ride=false; if(a.slot){ a.path=mkPath(joinPath([[a.x,a.z],[AMB_X,BZ1-1.6],[a.slot.x,a.slot.z]])); a.d=0; } }); return; }
+    Object.assign(amb,{mode:'road',x:-ROAD_HALF,v:13,stopX:AMB_X_IN,stopped:false,gone:false,temp:false,dir:1,onGone:null,
+      onStop:c=>{ traffic.splice(traffic.indexOf(c),1); c.stopX=null; c.stopped=false;
+        ambDrive([[AMB_X_IN,LANE_IN],[AMB_X_IN,AMB_BAY_Z+1.5],[AMB_X_IN+1.5,AMB_BAY_Z],[AMB_X,AMB_BAY_Z]],ambUnload); }});
+    amb.obj.position.set(amb.x,0,LANE_IN); amb.obj.rotation.y=Math.PI/2; amb.obj.visible=true; world.add(amb.obj); traffic.push(amb);
+  }
+  if(amb.mode==='hold'){ amb.hold-=dt; if(amb.hold<=0) ambDrive([[AMB_X,AMB_BAY_Z],[AMB_X_OUT-1.5,AMB_BAY_Z],[AMB_X_OUT,AMB_BAY_Z+1.5],[AMB_X_OUT,LANE_IN-1.2],[AMB_X_OUT+2,LANE_IN]],()=>{
+      Object.assign(amb,{mode:'leave',x:AMB_X_OUT+2,v:3,stopX:null,stopped:false,temp:true,gone:false,onGone:c=>{ c.mode='idle'; c.obj.visible=false; c.gone=false; }});
+      amb.obj.rotation.y=Math.PI/2; world.add(amb.obj); traffic.push(amb); }); }
+  if(amb.mode==='drive'&&amb.path){
+    amb.d+=Math.min(5,1.5+amb.d*1.2)*dt*(amb.path.len-amb.d<3?0.6:1);
+    const [x,z,yw]=pathAt(amb.path,Math.min(amb.d,amb.path.len));
+    amb.obj.position.set(x,0,z); amb.obj.rotation.y=lerpAngle(amb.obj.rotation.y,yw,1-Math.exp(-dt*6));
+    amb.spin+=4*dt/0.36; for(const w of amb.wheels) w.rotation.x=amb.spin;
+    if(amb.d>=amb.path.len){ amb.path=null; const f=amb.next; amb.next=null; f&&f(); }
+  }
+  /* ไฟไซเรนกะพริบตอนวิ่ง · ดับตอนจอดส่งคนไข้ */
+  const on=amb.mode==='road'||amb.mode==='drive'||amb.mode==='leave'; amb.flash+=dt;
+  const ph=Math.floor(amb.flash*4)%2;
+  amb.lr.emissiveIntensity=on&&ph?2.2:0; amb.lb.emissiveIntensity=on&&!ph?2.2:0;
+}
+function pickupStep(dt){
+  for(let i=curbQ.length-1;i>=0;i--){
+    const a=curbQ[i];
+    if(a.dead||!a.leaving||a.pk<2){ curbQ.splice(i,1); continue; }
+    if(a.pk===2&&!a.car){ a.wt+=dt; if(a.wt>90){ a.pk=3; a.path=mkPath([[a.x,a.z],[a.x+0.4,a.z+1.2]]); a.d=0; curbQ.splice(i,1); } }   // รอนานเกิน → เดินออกไปเอง
+  }
+  if(carsOn()&&pickups.length<PK_MAX){
+    const free=curbQ.filter(a=>a.pk===2&&!a.car);
+    if(free.length){
+      const grp=free.slice(0,Math.random()<0.35?2:1), x=grp.reduce((t,a)=>t+a.x,0)/grp.length;
+      const kinds=['sedan','sedan','pickup','van','sedan'], c=buildCar(kinds[Math.floor(Math.random()*kinds.length)]);
+      Object.assign(c,{dir:1,x:-ROAD_HALF,vMax:12+Math.random()*2,v:12,temp:true,stopX:x,riders:grp,hold:PK_HOLD,
+        onStop:car=>{ car.riders.forEach((a,k)=>{ if(a.dead||a.car!==car) return;
+            const dx=car.x+(k?-0.9:0.6); a.pk=3; a.path=mkPath([[a.x,a.z],[dx,a.z],[dx,LANE_IN-1.05],[dx,LANE_IN-0.6]]); a.d=0; }); },
+        onGone:car=>{ const k=pickups.indexOf(car); if(k>=0) pickups.splice(k,1); }});
+      c.obj.rotation.y=Math.PI/2; c.obj.position.set(c.x,0,LANE_IN);
+      grp.forEach(a=>{ a.car=c; }); traffic.push(c); pickups.push(c);
+    }
+  }
+  for(const c of pickups) if(c.stopped){
+    c.hold-=dt;
+    if(c.hold<=0&&c.riders.every(a=>a.dead||a.car!==c||!a.path)){ c.stopped=false; c.stopX=null; c.riders.forEach(a=>{ if(a.car===c&&!a.dead) a.dead=true; }); }
   }
 }
 /* ---- station markers + labels ---- */
@@ -1455,7 +1605,7 @@ const GRID=0.25, CLR=0.36, ROUTE_MAX=6000;
 let WG=null; const routeCache=new Map();
 function walkGrid(){
   if(WG) return WG;
-  const x0=ANXL.x0+0.25, z0=BZ0+0.25, x1=ANX.x1-0.25, z1=BZ1-0.25;         // กริดรวมส่วนต่อขยายซ้ายและขวา
+  const x0=ANXL.x0+0.25, z0=EXAM_Z0+0.25, x1=ANX.x1-0.25, z1=BZ1-0.25;         // กริดรวมส่วนต่อขยายซ้ายและขวา
   const nx=Math.floor((x1-x0)/GRID)+1, nz=Math.floor((z1-z0)/GRID)+1;
   const ok=new Uint8Array(nx*nz).fill(1);
   for(const t of ST){                                                      // เก้าอี้รอของทุกจุด
@@ -1477,6 +1627,11 @@ function walkGrid(){
       const W=x>0?ANX:ANXL;
       if(x<W.x0+0.32||x>W.x1-0.32||z<W.z0+0.32||z>W.z1-0.32||((Math.abs(z-W.wa)<0.32||Math.abs(z-W.wb)<0.32)&&Math.abs(x-W.dx)>1.25)) ok[i*nz+j]=0;
     }
+  }
+  for(const [bx0,bx1,bz0,bz1] of BLOCKS){                                  // ผนังห้อง ER / ห้องบัตร
+    const i0=Math.max(0,Math.ceil((bx0-0.32-x0)/GRID)), i1=Math.min(nx-1,Math.floor((bx1+0.32-x0)/GRID));
+    const j0=Math.max(0,Math.ceil((bz0-0.32-z0)/GRID)), j1=Math.min(nz-1,Math.floor((bz1+0.32-z0)/GRID));
+    for(let i=i0;i<=i1;i++) for(let j=j0;j<=j1;j++) ok[i*nz+j]=0;
   }
   WG={x0,z0,nx,nz,ok}; return WG;
 }
@@ -1559,7 +1714,12 @@ function joinPath(pts){
 }
 function moveTo(a,s,slot,instant){
   const prevSt=a.st;
-  a.leaving=false; a.dead=false;
+  a.leaving=false; a.dead=false; a.pk=0; a.car=null;
+  if(a.ride){ a.st=s.id; a.slot=slot; return; }                            // ยังอยู่บนรถพยาบาล — ลงรถแล้วค่อยเดินไปจุดล่าสุด
+  if(!instant&&!a.placed&&s.id===9&&carsOn()){                             // คนไข้ ER มาใหม่ → มากับรถพยาบาล
+    a.ride=true; a.x=AMB_X; a.z=BZ1+1.9; a.path=null; a.stopD=null; a.sc=0;
+    a.st=s.id; a.slot=slot; a.placed=true; ambQ.push(a); return;
+  }
   if(instant||!a.placed){
     if(instant){ a.x=slot.x; a.z=slot.z; a.yaw=slot.yaw; a.sitK=slot.sit?1:0; a.sc=1; a.path=null; }
     else{                                                                  // มาใหม่: เข้าประตู → แวะตู้ Kiosk ทุกคน → ไปจุดของตัวเอง
@@ -1578,11 +1738,12 @@ function moveTo(a,s,slot,instant){
   pts.push([slot.x,slot.z]);
   a.path=mkPath(joinPath(pts)); a.d=0; a.stopD=null;
 }
-function leave(a){
+function leave(a,home){
   if(a.leaving) return;
   a.leaving=true;
-  if(a.hide||!a.placed){ a.dead=true; return; }
+  if(a.hide||!a.placed||a.ride){ a.dead=true; return; }
   const pts=[[a.x,a.z],...rev(viaFor(byId[a.st],a.z)),...EXIT];
+  if(home&&carsOn()){ pts.push([CURB_X0+(curbN++%12)*0.85,CURB_Z]); a.pk=1; }   // กลับบ้าน → ยืนรอรถที่ขอบทางเท้า
   a.path=mkPath(joinPath(pts)); a.d=0; a.slot=null; a.stopD=null;
 }
 /* ช่องยืน/นั่งของแต่ละจุด: เก้าอี้ก่อน แล้วยืนในพื้นที่ (ใกล้จุดก่อน) — คนเยอะจะยืนชิดขึ้นเอง */
@@ -1651,7 +1812,7 @@ buildChairs();
 
 /* ================================================================ camera */
 const R_MIN=8, R_MAX=95*S, PHI_MIN=0.22, PHI_MAX=1.3;
-const center=new THREE.Vector3(3*S,0.6,1*S);                          // กลางอาคาร + ส่วนต่อขยายซ้าย/ขวา (x -37…37)
+const center=new THREE.Vector3(3*S,0.6,1*S+FZS/2-1.5*S);                          // กลางอาคาร + ส่วนต่อขยายซ้าย/ขวา (x -37…37)
 function defaultRadius(){ const a=innerWidth/innerHeight; return (a<0.75?104:a<1.25?80:66)*S; }
 const view={theta:0.45,phi:0.88,radius:defaultRadius()}, goal={...view};
 const target=center.clone(), _desired=new THREE.Vector3();
@@ -1777,13 +1938,16 @@ function updateAvatars(dt){
     if(a.dead){ avs.splice(i,1); if(avMap.get(a.vn)===a) avMap.delete(a.vn); if(sel===a) selectAvatar(null); }
   }
   for(const a of avs){
+    if(a.ride){ a.sc=0; continue; }                                        // อยู่ในรถพยาบาล (ยังไม่แสดง)
+    if(a.pk===2) a.yaw=lerpAngle(a.yaw,0,kY*0.5);                          // ยืนรอรถ หันหน้าไปทางถนน
     if(a.path&&a.stopD!=null&&a.d>=a.stopD){                              // ยืนทำรายการที่ตู้ Kiosk
       a.d=a.stopD; a.stopT-=dt; a.amp=lerp(a.amp,0,kS); a.yaw=lerpAngle(a.yaw,0,kY);
       if(a.stopT<=0) a.stopD=null;
     }else if(a.path){
       a.d+=WALK*dt*(reduceMotion?3:1);
       const P=a.path;
-      if(a.d>=P.len){ const e=P.p[P.p.length-1]; a.x=e[0]; a.z=e[1]; a.path=null; if(a.leaving) a.dead=true; }
+      if(a.d>=P.len){ const e=P.p[P.p.length-1]; a.x=e[0]; a.z=e[1]; a.path=null;
+        if(a.leaving){ if(a.pk===1){ a.pk=2; a.wt=0; curbQ.push(a); } else a.dead=true; } }
       else{ const [x,z,yw]=pathAt(P,a.d); a.x=x; a.z=z; a.yaw=lerpAngle(a.yaw,yw,kY); a.phase+=WALK*dt*2.0; }
       a.amp=lerp(a.amp,1,kS);
     }else{
@@ -1792,7 +1956,7 @@ function updateAvatars(dt){
     }
     const sitT=(!a.path&&a.slot&&a.slot.sit)?1:0; a.sitK=lerp(a.sitK,sitT,kS);
     const remain=a.path?a.path.len-a.d:99;
-    const scT=a.leaving&&remain<1.4?0:1; a.sc=lerp(a.sc,scT,1-Math.exp(-dt*4));
+    const scT=a.leaving&&remain<1.4&&a.pk!==1?0:1; a.sc=lerp(a.sc,scT,1-Math.exp(-dt*4));
     if(a.hide||a.sc<0.01||n>=MAXA||a.dead) continue;
     /* นิ่งแล้ว (ไม่เดิน ท่านั่ง/ขนาด/ทิศคงที่) และอยู่ช่องเดิม → ข้อมูลในบัฟเฟอร์ยังถูก ไม่ต้องคำนวณ/อัปโหลดใหม่ */
     const still=!a.path&&a.amp<0.003&&Math.abs(a.sitK-sitT)<0.003&&Math.abs(a.sc-scT)<0.003&&(!a.slot||Math.abs(a.yaw-a.slot.yaw)<0.003);
@@ -1854,7 +2018,7 @@ let showAdm=false;
 /* view = มุมมองของผู้ดู: type all/opd/er + กรองคลินิกหลัก (main_dep) / ห้องที่อยู่ตอนนี้ (cur_dep) · st = จุดบริการที่แก้/เพิ่มเอง */
 /* stBy = สีของจุดคิดจากเวลารอเฉลี่ย (avg) หรือคนที่รอนานสุด (max) · chairCol = ระบายสีเก้าอี้รอของจุดตามระดับ (ปิดไว้ — ผู้ใช้ขอเก้าอี้สีฟ้า) */
 /* deskTri/deskExam = แยกโต๊ะซักประวัติ/โต๊ะแพทย์ตามแผนกที่มีคน login (หรือที่กรอง) · phWin = จำนวนช่องจ่ายยา (ผู้ใช้กำหนด 26/11/2569) */
-function defOpt(){ return {staff:true,every:20,color:'wait',y:30,r:60,stBy:'avg',chairCol:false,busy5:true,deskTri:true,deskExam:true,phWin:5,map:{},view:{type:'all',main:[],cur:[]},st:{b:{},c:[]}}; }
+function defOpt(){ return {staff:true,cars:true,every:20,color:'wait',y:30,r:60,stBy:'avg',chairCol:false,busy5:true,deskTri:true,deskExam:true,phWin:5,map:{},view:{type:'all',main:[],cur:[]},st:{b:{},c:[]}}; }
 function goodTh(t){
   if(!Array.isArray(t)) return null; const y=Math.round(+t[0]), r=Math.round(+t[1]);
   return y>0&&r>y&&r<=1440?[y,r]:null;
@@ -1988,15 +2152,27 @@ function guessStation(name){
   if(/check\s*-?\s*up|ตรวจสุขภาพ/i.test(n)) return 11;
   if(/คัดกรอง|screen|triage|จุดแรกรับ/i.test(n)) return 3;
   /* แบบที่ ppbh_hosxp ใช้ (ยืนยัน 23/11/2569): จุดซักประวัติ<คลินิก> = รอตรวจที่คลินิก → ห้องตรวจ<คลินิก> = พบแพทย์ → หลังพบแพทย์ = กลับมาที่คลินิก */
-  if(/หลังพบแพทย์|ซักประวัติ/.test(n)) return 3;
-  if(/ห้องตรวจ|ห้องแพทย์|พบแพทย์/.test(n)) return 5;
-  return 3;
+  /* โซน (03/12/2569): ชื่อแผนกมี ศัลย/กระดูก → ศัลยกรรม (15 ซักประวัติ, 16 ห้องตรวจ) · ที่เหลือ → อายุรกรรม (3, 5) */
+  const sg=RE_SURG.test(n);
+  if(/หลังพบแพทย์|ซักประวัติ/.test(n)) return sg?15:3;
+  if(/ห้องตรวจ|ห้องแพทย์|พบแพทย์/.test(n)) return sg?16:5;
+  return sg?15:3;
+}
+/* แผนกปัจจุบันไม่ได้บอกโซน (เช่น จุดคัดกรองรวม · หลังพบแพทย์ตรวจโรคทั่วไป) → ใช้คลินิกหลัก (main_dep) ถ้าเป็นศัลยกรรม
+   แผนกที่ตั้งค่าจุดเองไว้ไม่ถูกย้าย */
+function zoneOf(r,s){
+  if(s!==3&&s!==5) return s;
+  const cd=str(val(r,'cd'));
+  if(state.opt.map[cd]!=null&&state.opt.map[cd]!=='') return s;
+  const md=str(val(r,'md'));
+  return md&&RE_SURG.test(state.dep.get(md)||'')&&byId[s===3?15:16]&&!byId[s===3?15:16].off?(s===3?15:16):s;
 }
 function stationOfDep(cd){ const o=state.opt.map[cd]; if(o!=null&&o!==''&&(Number(o)===0||byId[Number(o)])) return Number(o); return cd?guessStation(state.dep.get(cd)):2; }
 /* 0 = ไม่แสดง (ตั้งค่าให้ซ่อน หรือจุดนั้นถูกปิด/ลบ) */
 function stationOf(r){
   const cd=str(val(r,'cd')); let s=stationOfDep(cd);
-  if(s===3 && state.opt.busy5 && str(val(r,'cb')).toUpperCase()==='Y') s=5;
+  s=zoneOf(r,s);
+  if((s===3||s===15) && state.opt.busy5 && str(val(r,'cb')).toUpperCase()==='Y') s=s===3?5:16;
   return byId[s]&&!byId[s].off?s:0;
 }
 /* แล็บ/เอกซเรย์ (ผู้ใช้กำหนด 23/11/2569): จุดแล็บ/X-ray แสดงเฉพาะคนไข้ที่มีใบสั่งแต่ห้องยังไม่รับ
@@ -2004,17 +2180,17 @@ function stationOf(r){
    รับแล้ว/ไม่มีใบค้าง แต่ cur_dep ยังเป็นห้องแล็บ/X-ray → กลับไปจุดของคลินิกหลัก (main_dep)
    ใบค้างดึงคนไข้มาที่ห้องเฉพาะตอนอยู่ช่วงก่อนรับยา (ห้องบัตร/ซักประวัติ/ห้องตรวจ) · ER/ห้องยา/การเงินอยู่ที่เดิม
    โหมดย้อนหลัง/ข้อมูลจำลองไม่มีข้อมูลใบสั่งตามเวลา → ใช้ cur_dep ตามเดิม */
-const PEND_FROM=[2,3,5,4,10,11];
+const PEND_FROM=[2,3,5,15,16,4,10,11];
 /* กลุ่มตรวจสุขภาพ / ไตเทียม (26/11/2569) + ทันตกรรม / กายภาพ-แผนไทยแผนจีน (27/11/2569): คนไข้ที่แผนกหลัก (main_dep) เป็นกลุ่มเหล่านี้
    ช่วงซักประวัติ/ห้องตรวจ (จุด 3, 5) ไปอยู่ห้องของกลุ่มตัวเองแทน · แผนกปัจจุบันเป็นของกลุ่มนี้อยู่แล้วก็ไปห้องนั้นตามกติกาปกติ */
 const GROUP_ST=[11,12,13,14];
 function groupOf(r,s){
-  if(s!==3&&s!==5) return s;
+  if(!ZONE_PIDS.includes(s)) return s;
   const g=stationOfDep(str(val(r,'md')));
   return GROUP_ST.includes(g)&&byId[g]&&!byId[g].off?g:s;
 }
 /* จุดหลักตามกติกาเดิม แล้วค่อยแยกลงโต๊ะย่อยของแผนกปัจจุบัน (ถ้ามี) */
-function placeOf(r){ const s=placeOf0(r); return s===3||s===5?deskFor(s,str(val(r,'cd'))):s; }
+function placeOf(r){ const s=placeOf0(r); return ZONE_PIDS.includes(s)?deskFor(s,str(val(r,'cd'))):s; }
 function placeOf0(r){
   r.__ps=null;
   let s=groupOf(r,stationOf(r));
@@ -2136,7 +2312,7 @@ function staffStation(dep){
   if(o!=null&&o!=='') return Number(o)||0;
   const nm=state.dep.get(dep)||'';
   const s=stationOfDep(dep);
-  const sure=state.depSeen.has(dep)||state.mainSeen.has(dep)||(s!==3||/ซักประวัติ|คัดกรอง|triage|screen/i.test(nm));
+  const sure=state.depSeen.has(dep)||state.mainSeen.has(dep)||((s!==3&&s!==15)||/ซักประวัติ|คัดกรอง|triage|screen/i.test(nm));
   return sure&&byId[s]&&!byId[s].off&&!byId[s].home?s:0;
 }
 function applyStaff(list){
@@ -2413,7 +2589,7 @@ function sync(){
     if((fMain.size&&!fMain.has(md))||(fCur.size&&!fCur.has(cd))){ filtered++; gone(); continue; }
     tot++; seen.add(vn);
     const st=r.done?8:placeOf(r);                                         // done = โหมดย้อนหลัง: รับบริการเสร็จแล้วไม่มีแผนกต่อ
-    if(st===8){ home++; if(a){ a.row=r; if(a.curSt&&a.curSt!==8&&!a.dead){ closeLeg(a); a.curSt=8; } leave(a); } continue; }
+    if(st===8){ home++; if(a){ a.row=r; if(a.curSt&&a.curSt!==8&&!a.dead){ closeLeg(a); a.curSt=8; } leave(a,true); } continue; }
     if(!st){ hidden++; gone(); continue; }
     if(a&&a.dead) a=null;
     if(!a) a=newAvatar(vn);
@@ -2621,7 +2797,7 @@ function renderInfo(){
       const mem=s.all||s.members, tot=s.total??s.count;
       const list=mem.slice().sort((x,y)=>(waitMin(y)||0)-(waitMin(x)||0)).slice(0,60);
       const [ty,tr]=thOf(s), dn=s.done.length, srt=s.done.slice().sort((x,y)=>x-y);
-      const desksTxt=s.kids&&s.kids.length?`<dt>แยกโต๊ะ</dt><dd>${s.kids.map(k=>`<span class="dot" style="background:${LVLC[k.lvl]}"></span>${esc(k.name)} <b>${k.count}</b>`).join(' · ')}<br><small class="note">${s.id===3?'จุดซักประวัติ':'ห้องตรวจ'}ที่มีเจ้าหน้าที่ login อยู่ (หรือที่กรองไว้) · ที่เหลือ ${s.count} ราย = ที่รอรวม</small></dd>`:'';
+      const desksTxt=s.kids&&s.kids.length?`<dt>แยกโต๊ะ</dt><dd>${s.kids.map(k=>`<span class="dot" style="background:${LVLC[k.lvl]}"></span>${esc(k.name)} <b>${k.count}</b>`).join(' · ')}<br><small class="note">${TRI_PIDS.includes(s.id)?'จุดซักประวัติ':'ห้องตรวจ'}ที่มีเจ้าหน้าที่ login อยู่ (หรือที่กรองไว้) · ที่เหลือ ${s.count} ราย = ที่รอรวม</small></dd>`:'';
       B.innerHTML=`<div class="ih"><span class="badge" style="background:${s.color}">${s.no||esc(s.code||'')}</span>
         <div><div class="state">${tot} ราย · เฉลี่ย ${esc(fmtMin(s.avg))} · นานสุด ${esc(fmtMin(s.max))}</div><div class="ititle">${esc(s.desk?depLabel(s.dep):s.name)}</div></div>
         <button class="x" id="btnX" aria-label="ปิด">✕</button></div>
@@ -2698,7 +2874,7 @@ function openSettings(){
   document.querySelectorAll('#segEvery button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.s===o.every)));
   document.querySelectorAll('#segColor button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===o.color)));
   document.querySelectorAll('#segStBy button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.b===o.stBy)));
-  $('thY').value=o.y; $('thR').value=o.r; $('optBusy').checked=o.busy5; $('optStaff').checked=o.staff!==false; $('optZone').checked=o.chairCol;
+  $('thY').value=o.y; $('thR').value=o.r; $('optBusy').checked=o.busy5; $('optStaff').checked=o.staff!==false; $('optCars').checked=o.cars!==false; $('optZone').checked=o.chairCol;
   $('optDeskTri').checked=!!o.deskTri; $('optDeskExam').checked=!!o.deskExam; $('optPhWin').value=o.phWin;
   document.querySelectorAll('#segBeds button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.n===BEDS)));
   document.querySelectorAll('#segTour button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.n===tourSec())));
@@ -2758,7 +2934,7 @@ function readSettings(){
   for(const k of Object.keys(map)){ const v=map[k]; if(v>=100&&!keep.has(v)) delete map[k]; }       // จุดที่ลบไปแล้ว → กลับเป็นอัตโนมัติ
   const sb=document.querySelector('#segStBy button[aria-pressed="true"]');
   const phWin=Math.max(1,Math.min(12,parseInt($('optPhWin').value,10)||5));
-  Object.assign(state.opt,{every:ev?+ev.dataset.s:20,color:co?co.dataset.c:'wait',y,r,stBy:sb?sb.dataset.b:'avg',chairCol:$('optZone').checked,busy5:$('optBusy').checked,staff:$('optStaff').checked,
+  Object.assign(state.opt,{every:ev?+ev.dataset.s:20,color:co?co.dataset.c:'wait',y,r,stBy:sb?sb.dataset.b:'avg',chairCol:$('optZone').checked,busy5:$('optBusy').checked,staff:$('optStaff').checked,cars:$('optCars').checked,
     deskTri:$('optDeskTri').checked,deskExam:$('optDeskExam').checked,phWin,map,st:{b,c}});
   stats(); renderList(); renderInfo();
 }
@@ -2875,7 +3051,8 @@ addEventListener('keydown',e=>{
 const DEMO_DEP=[['001','ห้องบัตร/เวชระเบียน'],['002','จุดคัดกรองผู้ป่วยนอก'],['010','คลินิกอายุรกรรม'],['011','คลินิกศัลยกรรม'],['012','คลินิกกุมารเวช'],
   ['020','ห้องปฏิบัติการชันสูตร'],['021','ห้องเอกซเรย์'],['030','ห้องจ่ายยาผู้ป่วยนอก'],['040','การเงิน'],['099','กลับบ้าน'],
   ['366','จุดซักประวัติห้องฉุกเฉิน'],['050','ห้องตรวจแพทย์ 1'],['168','ห้องตรวจอุบัติเหตุ-ฉุกเฉิน'],['361','ห้องยา ER'],
-  ['015','CHECKUP รายบุคคล'],['416','หน่วยโรคไต (ไตเทียม)'],['070','ห้องตรวจทันตกรรม 1'],['358','กายภาพบำบัด'],['262','แพทย์แผนไทย']];
+  ['015','CHECKUP รายบุคคล'],['416','หน่วยโรคไต (ไตเทียม)'],['070','ห้องตรวจทันตกรรม 1'],['358','กายภาพบำบัด'],['262','แพทย์แผนไทย'],
+  ['042','จุดซักประวัติศัลยกรรมทั่วไป'],['051','ห้องตรวจศัลยกรรม 1'],['052','ห้องตรวจศัลยกรรมกระดูกและข้อ']];
 const demo={list:[],seq:0};
 function demoPlan(){
   const g=Math.random();
@@ -2883,7 +3060,12 @@ function demoPlan(){
   if(g<0.16) return [['001'],['002'],['015'],['020'],['015','Y'],['040'],['099']];
   if(g<0.24) return [['001'],['002'],['070'],['070','Y'],['040'],['099']];                // ทันตกรรม
   if(g<0.32){ const r=Math.random()<0.5?'358':'262'; return [['001'],['002'],[r],[r,'Y'],['099']]; }   // กายภาพ / แผนไทย   // ตรวจสุขภาพ: คัดกรอง (main_dep = CHECKUP) → ห้องตรวจ CHECKUP → เจาะเลือด
-  const cl=['010','011','012'][Math.floor(Math.random()*3)];
+  if(g<0.5){                                                                 // ศัลยกรรม: ซักประวัติศัลยกรรม → ห้องตรวจศัลยกรรม
+    const ex=Math.random()<0.6?'051':'052', p=[['001'],['002'],['042']];
+    if(Math.random()<0.4){ p.push([Math.random()<0.5?'020':'021']); p.push(['042']); }
+    p.push([ex,'Y']); p.push(['030']); if(Math.random()<0.3) p.push(['040']); p.push(['099']); return p;
+  }
+  const cl=['010','012'][Math.floor(Math.random()*2)];
   const p=[['001'],['002'],[cl]];
   if(Math.random()<0.45){ p.push([Math.random()<0.75?'020':'021']); p.push([cl]); }
   p.push([cl,'Y']); p.push(['030']);
@@ -2925,7 +3107,7 @@ function demoTick(){
     demo.staff=[['366','พยาบาลวิชาชีพ',R(2,4)],['168','แพทย์',R(1,2)],['001','เจ้าพนักงานเวชสถิติ',R(2,4)],['002','พยาบาลวิชาชีพ',R(3,6)],['002','เจ้าพนักงานธุรการ',R(1,2)],
       ['050','แพทย์',R(3,6)],['050','พยาบาลวิชาชีพ',R(1,2)],['010','พยาบาลวิชาชีพ',R(1,2)],['020','นักเทคนิคการแพทย์',R(3,5)],['021','นักรังสีการแพทย์',R(1,3)],
       ['030','เภสัชกร',R(2,4)],['030','เจ้าพนักงานเภสัชกรรม',R(2,3)],['361','เภสัชกร',1],['040','จพ.การเงินและบัญชี',R(2,4)],
-      ['015','พยาบาลวิชาชีพ',R(1,2)],['015','แพทย์',1],['416','พยาบาลวิชาชีพ',R(2,3)],['070','ทันตแพทย์',R(1,2)],['358','นักกายภาพบำบัด',R(1,3)],['262','แพทย์แผนไทย',1]]; }
+      ['015','พยาบาลวิชาชีพ',R(1,2)],['015','แพทย์',1],['416','พยาบาลวิชาชีพ',R(2,3)],['070','ทันตแพทย์',R(1,2)],['042','พยาบาลวิชาชีพ',R(1,2)],['051','แพทย์',1],['052','แพทย์',1],['358','นักกายภาพบำบัด',R(1,3)],['262','แพทย์แผนไทย',1]]; }
   state.staffOk=state.opt.staff!==false; state.staffRaw=demo.staff.map(([dep,pos,n])=>({dep,pos,n}));
   state.slots=new Map(demo.list.map(v=>[v.vn,[v.q]]));
   state.people=new Map(demo.list.map(v=>[v.hn,v.p]));
@@ -3094,7 +3276,9 @@ if(PERF) window.__pj3d={renderer,avs,PERF,MERGED,get calls(){ return renderer.in
 if(/[?&]debug=1/.test(location.search)) window.__pjq={
   vns(){ return state.rows.map(r=>({vn:str(val(r,'vn')),cd:str(val(r,'cd')),st:placeOf0({...r})})); },
   feed(list){ state.phq=new Map(list.map(t=>[t.vn,{q:t.q||'',st:t.st||'waiting',it:t.it,cl:t.cl||null,ct:t.ct||null,tn:t.tn||'',wait:(t.st||'waiting')==='waiting'&&!t.cl}])); sync(); stats(); renderList(); },
-  at(vn){ const a=avMap.get(vn); return a&&!a.dead?{st:a.curSt,kind:a.sinceKind,min:waitMin(a),leaving:a.leaving}:null; }
+  at(vn){ const a=avMap.get(vn); return a&&!a.dead?{st:a.curSt,kind:a.sinceKind,min:waitMin(a),leaving:a.leaving}:null; },
+  cars(){ return {amb:amb.mode,ambX:+amb.obj.position.x.toFixed(1),ambZ:+amb.obj.position.z.toFixed(1),ambQ:ambQ.length,curb:curbQ.filter(a=>a.pk===2).length,
+    pickups:pickups.map(c=>({x:+c.x.toFixed(1),stop:c.stopX!=null?+c.stopX.toFixed(1):null,stopped:!!c.stopped})),traffic:traffic.length}; }
 };
 /* จำกัดเฟรม: คนเดิน/ผู้ใช้ลากกล้อง 30 fps · กล้องหมุนเองช้า ๆ 15 fps · ฉากนิ่ง 8 fps · แท็บถูกซ่อน = rAF หยุดเอง */
 let lastDraw=0, fps=30, moving=true;
