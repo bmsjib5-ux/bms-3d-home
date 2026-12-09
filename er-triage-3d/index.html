@@ -1257,8 +1257,10 @@ function explain(r){
 }
 const BUSY_CODES=[409,501,503,504];
 const SQL_ERR_RE=/does not exist|doesn'?t exist|unknown (column|table|field)|no such (column|table)|syntax error|undefined (column|table|function)|ambiguous|validation/i;
-let sqlChain=Promise.resolve();
-function sql(text){ const job=()=>runSql(text); const p=sqlChain.then(job,job); sqlChain=p.catch(()=>{}); return p; }
+/* ส่งคำสั่งพร้อมกันได้ SQL_PAR คำสั่ง (เดิมทีละคำสั่ง — แต่ละคำสั่งผ่าน tunnel ~1–3 วิ รพ. ใหญ่รอบหนึ่งเลยช้า) */
+const SQL_PAR=4, sqlQ=[]; let sqlRun=0;
+function sqlPump(){ while(sqlRun<SQL_PAR&&sqlQ.length){ const job=sqlQ.shift(); sqlRun++; job().finally(()=>{ sqlRun--; sqlPump(); }); } }
+function sql(text){ return new Promise((res,rej)=>{ sqlQ.push(()=>runSql(text).then(res,rej)); sqlPump(); }); }
 async function runSql(text){
   if(!DB.conn) return {MessageCode:0,Message:'ยังไม่ได้เชื่อมต่อ'};
   const s=text.replace(/\s+/g,' ').trim();
@@ -1358,14 +1360,14 @@ async function loadDetail(vns){
   const o=(k,a)=>has('opdscreen',k)?`o.${k} AS ${a}`:`NULL AS ${a}`;
   const pj=hasTable('patient')&&has('opdscreen','hn')&&has('patient','hn');
   const pc=(k,a)=>pj&&has('patient',k)?`p.${k} AS ${a}`:`NULL AS ${a}`;
-  for(let i=0;i<vns.length;i+=DETAIL_CHUNK){
-    const chunk=vns.slice(i,i+DETAIL_CHUNK);
+  const parts=[]; for(let i=0;i<vns.length;i+=DETAIL_CHUNK) parts.push(vns.slice(i,i+DETAIL_CHUNK));
+  await Promise.all(parts.map(async chunk=>{
     const r=await rows(`SELECT o.vn AS vn, ${o('cc','cc')}, ${o('bps','bs')}, ${o('bpd','bd')}, ${o('pulse','pr')}, ${o('rr','rr')},
       ${o('temperature','tp')}, ${o('o2sat','o2')}, ${pc('sex','sx')}, ${pc('birthday','bday')}
       FROM opdscreen o${pj?' LEFT JOIN patient p ON p.hn = o.hn':''} WHERE o.vn IN (${chunk.map(sq).join(',')})`);
     (r||[]).forEach(x=>m.set(str(val(x,'vn')),{cc:str(val(x,'cc')),bs:str(val(x,'bs')),bd:str(val(x,'bd')),pr:str(val(x,'pr')),
       rr:str(val(x,'rr')),tp:str(val(x,'tp')),o2:str(val(x,'o2')),sx:str(val(x,'sx')),bday:str(val(x,'bday'))}));
-  }
+  }));
   return m;
 }
 /* ---- ยอดคนไข้ห้อง ER สะสมวันนี้ = visit วันนี้ที่ ovst.main_dep หรือ ovst.cur_dep เป็นแผนกของห้อง ER ----
@@ -1391,9 +1393,8 @@ async function loadDeps(){
 }
 /* คืนค่า = คนที่ถูกส่งมาห้อง ER (cur_dep เป็นแผนก ER) แต่ยังไม่มีแถวใน er_regist → ให้นั่งรอที่จุดคัดกรอง/ที่นั่งรอซักประวัติ
    (ถ้าดึงไม่สำเร็จ คืนรายชื่อรอบก่อน จะได้ไม่มีคนเดินออกจากฉากเพราะเน็ตสะดุด) */
-async function loadCum(day,parsed,today){
-  const codes=erDeps();
-  if(!codes.length){ DB.cum=null; DB.cumErr='ยังไม่รู้ว่าแผนกไหนคือห้อง ER — ใส่รหัสแผนกในหน้าตั้งค่า'; return []; }
+async function fetchCum(day){
+  const codes=erDeps(); if(!codes.length) return null;
   const list=codes.map(sq).join(','), hasMain=has('ovst','main_dep');
   const where=hasMain?`(v.main_dep IN (${list}) OR v.cur_dep IN (${list}))`:`v.cur_dep IN (${list})`;
   let all=[], cur=null;
@@ -1401,11 +1402,19 @@ async function loadCum(day,parsed,today){
     const page=await rows(`SELECT v.vn AS vn, v.hn AS hn, ${hasMain?'v.main_dep':'NULL'} AS md, v.cur_dep AS cd, v.vsttime AS vt,
       ${has('ovst','cur_dep_time')?'v.cur_dep_time':'NULL'} AS ct, ${has('ovst','ovstist')?'v.ovstist':'NULL'} AS ist FROM ovst v
       WHERE v.vstdate = ${sq(day)} AND ${where}${cur!=null?` AND v.vn > ${sq(cur)}`:''} ORDER BY v.vn LIMIT ${PAGE_SIZE}`);
-    if(!page){ DB.cumErr='ดึงยอดสะสมไม่สำเร็จ — แสดงตัวเลขรอบก่อน'; return DB.sent||[]; }
+    if(!page) return false;
     all=all.concat(page);
     if(page.length<PAGE_SIZE) break;
     const nx=str(val(page[page.length-1],'vn')); if(!nx||nx===cur) break; cur=nx;
   }
+  return all;
+}
+async function loadCum(day,parsed,today,cumP){
+  const codes=erDeps();
+  if(!codes.length){ DB.cum=null; DB.cumErr='ยังไม่รู้ว่าแผนกไหนคือห้อง ER — ใส่รหัสแผนกในหน้าตั้งค่า'; return []; }
+  const list=codes.map(sq).join(',');
+  const all=await (cumP||fetchCum(day));
+  if(!all){ DB.cumErr='ดึงยอดสะสมไม่สำเร็จ — แสดงตัวเลขรอบก่อน'; return DB.sent||[]; }
   const set=new Set(codes), reg=new Map(today.map(p=>[p.vn,p])), known=new Set(parsed.map(p=>p.vn)), sent=[];
   const C={total:0, main:0, sent:0, reg:0, out:0, lv:[0,0,0,0,0], noLv:0, hours:new Array(24).fill(0), codes, notReg:0};
   for(const r of all){
@@ -1427,13 +1436,13 @@ async function loadCum(day,parsed,today){
   /* เวลาที่ถูกส่งเข้าห้อง ER จริง = opd_dep_queue.queue_datetime ของแผนก ER — ovst.cur_dep_time ที่ ppbh มักเท่ากับเวลามาถึง รพ.
      (26/11: ส่งจากจุดซักประวัติจักษุ 09:08 แต่ cur_dep_time 06:13 → ถ้าใช้ cur_dep_time จะขึ้นว่ารอมา 3 ชม. กว่า) */
   if(sent.length&&hasTable('opd_dep_queue')&&has('opd_dep_queue','queue_datetime')&&has('opd_dep_queue','depcode')){
-    for(let i=0;i<sent.length;i+=DETAIL_CHUNK){
-      const chunk=sent.slice(i,i+DETAIL_CHUNK);
+    const parts=[]; for(let i=0;i<sent.length;i+=DETAIL_CHUNK) parts.push(sent.slice(i,i+DETAIL_CHUNK));
+    await Promise.all(parts.map(async chunk=>{
       const r=await rows(`SELECT q.vn AS vn, MAX(q.queue_datetime) AS qt FROM opd_dep_queue q
         WHERE q.vn IN (${chunk.map(p=>sq(p.vn)).join(',')}) AND q.depcode IN (${list}) GROUP BY q.vn`);
       const m=new Map((r||[]).map(x=>[str(val(x,'vn')),parseDT(val(x,'qt'))]));
       for(const p of chunk){ const qt=m.get(p.vn); if(qt) p.ent=qt; }
-    }
+    }));
   }
   return sent;
 }
@@ -1750,6 +1759,7 @@ async function liveLoad(){
   DB.busy=true; setDot('busy');
   const now=new Date(), day=ymd(now), yday=ymd(new Date(now.getFullYear(),now.getMonth(),now.getDate()-1));
   try{
+    const cumP=fetchCum(day).catch(()=>false);   // ยอดสะสมจาก ovst ไม่ขึ้นกับ er_regist → ส่งพร้อมกัน
     let all=[], cur=null;
     for(let g=0;g<20;g++){
       const page=await mustRows(erSql(yday,day,cur),'ดึงรายชื่อผู้ป่วย ER');
@@ -1768,7 +1778,7 @@ async function liveLoad(){
       list.push(p);
     }
     /* ถูกส่งต่อมาห้อง ER แต่ยังไม่ลงทะเบียน er_regist → นั่งรอซักประวัติ (ยอดสะสมดึงมาพร้อมกันในคำสั่งเดียว) */
-    const sent=await loadCum(day,parsed,today);
+    const sent=await loadCum(day,parsed,today,cumP);
     DB.sent=sent;
     for(const p of sent){ if(staleMs&&p.ent&&t-p.ent>staleMs){ stale++; continue; } list.push(p); }
     const det=await loadDetail(list.map(p=>p.vn));
@@ -2017,18 +2027,18 @@ async function connect(sid){
   if(!hasTable('er_regist')||!has('er_regist','vn')||!hasTable('ovst')){
     DB.conn=null; fail('ฐานข้อมูลนี้ไม่มีตาราง er_regist (ทะเบียนห้องฉุกเฉินของ HOSxP) จึงแสดงผู้ป่วย ER ไม่ได้'); return;
   }
+  const maps=[];   // ตารางชื่อรหัสไม่ขึ้นต่อกัน → ดึงพร้อมกัน
   if(has('er_regist','er_emergency_level_id')&&hasTable('er_emergency_level')){
     DB.lvCol='e.er_emergency_level_id'; DB.lvSrc='er_emergency_level';
-    await loadMap('er_emergency_level','er_emergency_level_id','er_emergency_level_name',DB.lvName);
+    maps.push(loadMap('er_emergency_level','er_emergency_level_id','er_emergency_level_name',DB.lvName));
   } else if(has('er_regist','er_emergency_type')){
     DB.lvCol='e.er_emergency_type'; DB.lvSrc='er_emergency_type';
-    await loadMap('er_emergency_type','er_emergency_type','name',DB.lvName);
+    maps.push(loadMap('er_emergency_type','er_emergency_type','name',DB.lvName));
   } else { DB.lvCol='NULL'; DB.lvSrc='ไม่มี'; DB.lvName.clear(); }
-  await loadMap('er_leave_status','er_leave_status_id','er_leave_status_name',DB.lsName);
-  await loadMap('er_dch_type','er_dch_type','name',DB.dchName);
-  await loadMap('er_pt_type','er_pt_type','name',DB.ptName);
-  await loadMap('ovstist','ovstist','name',DB.istName);
-  await loadDeps();
+  maps.push(loadMap('er_leave_status','er_leave_status_id','er_leave_status_name',DB.lsName),
+    loadMap('er_dch_type','er_dch_type','name',DB.dchName), loadMap('er_pt_type','er_pt_type','name',DB.ptName),
+    loadMap('ovstist','ovstist','name',DB.istName), loadDeps());
+  await Promise.all(maps);
   DB.cum=null; DB.cumErr=''; DB.sent=[];
   hideConn(); $('setDlg').classList.add('hidden');
   enterLive();

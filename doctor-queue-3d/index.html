@@ -1613,8 +1613,10 @@ function main(){
   }
   const BUSY_CODES=[409,501,503,504];
   const SQL_ERR_RE=/does not exist|doesn'?t exist|unknown (column|table|field)|no such (column|table)|syntax error|undefined (column|table|function)|ambiguous|validation/i;
-  let sqlChain=Promise.resolve();
-  function sql(text){ const job=()=>runSql(text); const p=sqlChain.then(job,job); sqlChain=p.catch(()=>{}); return p; }
+  /* ส่งคำสั่งพร้อมกันได้ SQL_PAR คำสั่ง (เดิมทีละคำสั่ง — แต่ละคำสั่งผ่าน tunnel ~1–3 วิ รพ. ใหญ่รอบหนึ่งเลยช้า) */
+  const SQL_PAR=4, sqlQ=[]; let sqlRun=0;
+  function sqlPump(){ while(sqlRun<SQL_PAR&&sqlQ.length){ const job=sqlQ.shift(); sqlRun++; job().finally(()=>{ sqlRun--; sqlPump(); }); } }
+  function sql(text){ return new Promise((res,rej)=>{ sqlQ.push(()=>runSql(text).then(res,rej)); sqlPump(); }); }
   async function runSql(text){
     if(!L.conn) return {MessageCode:0,Message:'ยังไม่ได้เชื่อมต่อ'};
     const s=text.replace(/\s+/g,' ').trim();
@@ -1724,11 +1726,20 @@ function main(){
   }
 
   /* ---- SQL ---- */
-  function visitSql(day,cur){
+  /* รพ. ใหญ่ ovst วันละ 5,000+ แถว → แบ่งตามเวลามา (vsttime) เป็นสายที่ดึงพร้อมกัน · ช่วงแรกรวม vsttime ว่าง */
+  const VIS_CUTS=['08:30:00','10:00:00','12:00:00'];
+  function visSlices(){ const e=[null,...VIS_CUTS,null], out=[];
+    for(let i=0;i<e.length-1;i++) out.push(`${e[i]?`AND v.vsttime >= ${sq(e[i])}`:''} ${e[i+1]?`AND (v.vsttime < ${sq(e[i+1])}${e[i]?'':' OR v.vsttime IS NULL'})`:''}`);
+    return out; }
+  async function loadVisits(day){
+    const parts=await Promise.all(visSlices().map(sl=>keyset(c=>visitSql(day,c,sl),r=>str(val(r,'vn'))||null,'visit วันนี้ (ovst)')));
+    return parts.flat().sort((a,b)=>{ const x=str(val(a,'vn')), y=str(val(b,'vn')); return x<y?-1:x>y?1:0; });
+  }
+  function visitSql(day,cur,sl=''){
     const c=k=>has('ovst',k)?'v.'+k:'NULL';
     return `SELECT v.vn AS vn, v.hn AS hn, v.vsttime AS vt, v.cur_dep AS cd, ${c('cur_dep_busy')} AS cb, ${c('cur_dep_time')} AS ct,
       ${c('main_dep')} AS md, ${c('an')} AS an, ${c('oqueue')} AS q, ${c('ovstost')} AS os, ${c('ovstist')} AS ist
-      FROM ovst v WHERE v.vstdate = ${sq(day)} ${cur!=null?`AND v.vn > ${sq(cur)}`:''} ORDER BY v.vn LIMIT ${PAGE_SIZE}`;
+      FROM ovst v WHERE v.vstdate = ${sq(day)} ${sl} ${cur!=null?`AND v.vn > ${sq(cur)}`:''} ORDER BY v.vn LIMIT ${PAGE_SIZE}`;
   }
   const hasSlot=()=>hasTable('opd_qs_slot')&&has('opd_qs_slot','queue_slot_number')&&has('opd_qs_slot','vn');
   /* คิวจาก opd_qs_slot ของวันนี้: vn → {no: เลขคิว, st: เวลาของช่องคิว} */
@@ -1737,15 +1748,18 @@ function main(){
     const byDate=has('opd_qs_slot','schedule_date');
     const st=has('opd_qs_slot','start_time')?'q.start_time':'NULL';
     const where=byDate?`q.schedule_date = ${sq(day)} AND q.vn IS NOT NULL AND q.vn <> ''`:`v.vstdate = ${sq(day)}`;
+    /* แบ่งเป็นช่วงเวลามา (JOIN ovst) ดึงพร้อมกัน — หาดใหญ่ 3 หน้าต่อกัน ~10 วิ */
+    await Promise.all(visSlices().map(async sl=>{
     let cur=null;
     for(let guard=0;guard<50;guard++){
       const page=await rows(`SELECT q.opd_qs_slot_id AS i, q.vn AS vn, q.queue_slot_number AS no, ${st} AS st FROM opd_qs_slot q
-        ${byDate?'':'JOIN ovst v ON v.vn = q.vn'} WHERE ${where} ${cur!=null?`AND q.opd_qs_slot_id > ${Number(cur)}`:''} ORDER BY q.opd_qs_slot_id LIMIT ${PAGE_SIZE}`);
+        JOIN ovst v ON v.vn = q.vn WHERE ${where} ${sl} ${cur!=null?`AND q.opd_qs_slot_id > ${Number(cur)}`:''} ORDER BY q.opd_qs_slot_id LIMIT ${PAGE_SIZE}`);
       if(!page) break;
       page.forEach(r=>{ const vn=str(val(r,'vn')), no=str(val(r,'no')); if(vn&&no) m.set(vn,{no,st:hm(val(r,'st'))}); });
       if(page.length<PAGE_SIZE) break;
       const next=Number(val(page[page.length-1],'i')); if(!next||next===cur) break; cur=next;
     }
+    }));
     return m;
   }
 
@@ -1771,21 +1785,21 @@ function main(){
     for(let i=0;i<deps.length;i+=80) chunks.push(deps.slice(i,i+80));   // 80 รหัส/คำสั่ง กัน URL ยาวเกินที่ tunnel รับ
     if(!chunks.length) chunks.push(null);                              // เดาแผนกไม่ออก → ดึงทั้งวัน (ช้ากว่ามาก)
     let ok=true;
-    for(const chunk of chunks){
+    const jobs=[]; for(const chunk of chunks) for(const sl of visSlices()) jobs.push([chunk,sl]);
+    await Promise.all(jobs.map(async([chunk,sl])=>{
       const only=chunk?` AND q.depcode IN (${chunk.map(sq).join(',')})`:'';
       let cur=null;
       for(let guard=0;guard<30;guard++){
         const page=await rows(`SELECT q.opd_dep_queue_id AS i, q.vn AS vn, q.depcode AS cd, ${qt} AS qt, ${at} AS at
           FROM opd_dep_queue q JOIN ovst v ON v.vn = q.vn
-          WHERE v.vstdate = ${sq(day)} AND q.finish_datetime IS NULL${only}
+          WHERE v.vstdate = ${sq(day)} AND q.finish_datetime IS NULL${only} ${sl}
           ${cur!=null?`AND q.opd_dep_queue_id > ${Number(cur)}`:''} ORDER BY q.opd_dep_queue_id LIMIT ${PAGE_SIZE}`);
         if(!page){ ok=false; break; }
         page.forEach(r=>{ const vn=str(val(r,'vn')), cd=str(val(r,'cd')); if(vn&&cd) m.set(vn+'|'+cd,{qt:val(r,'qt'),at:str(val(r,'at'))}); });
         if(page.length<PAGE_SIZE) break;
         const next=Number(val(page[page.length-1],'i')); if(!next||next===cur) break; cur=next;
       }
-      if(!ok) break;
-    }
+    }));
     L.dqOk=ok;
     return m;
   }
@@ -1826,13 +1840,11 @@ function main(){
       L.conn=null; setStatus('ฐานข้อมูลไม่รองรับ');
       showConn('ฐานข้อมูลไม่รองรับ','ไม่พบตาราง ovst หรือคอลัมน์ ovst.cur_dep (แผนกที่คนไข้อยู่ตอนนี้) จึงบอกไม่ได้ว่าคนไข้อยู่จุดไหน',true); return;
     }
-    L.dep=new Map();
-    (await rows('SELECT depcode AS c, department AS n FROM kskdepartment')||[]).forEach(r=>L.dep.set(str(val(r,'c')),str(val(r,'n'))));
-    L.ost=new Map(); L.ist=new Map(); L.dq=new Map(); L.dqOk=false;
-    if(hasTable('ovstost')&&has('ovstost','name'))
-      (await rows('SELECT ovstost AS c, name AS n FROM ovstost')||[]).forEach(r=>L.ost.set(str(val(r,'c')),str(val(r,'n'))));
-    if(hasTable('ovstist')&&has('ovstist','name'))
-      (await rows('SELECT ovstist AS c, name AS n FROM ovstist')||[]).forEach(r=>L.ist.set(str(val(r,'c')),str(val(r,'n'))));
+    L.dep=new Map(); L.ost=new Map(); L.ist=new Map(); L.dq=new Map(); L.dqOk=false;
+    const fill=(q,m)=>rows(q).then(r=>(r||[]).forEach(x=>m.set(str(val(x,'c')),str(val(x,'n')))));   // ดึงพร้อมกัน
+    await Promise.all([fill('SELECT depcode AS c, department AS n FROM kskdepartment',L.dep),
+      hasTable('ovstost')&&has('ovstost','name')?fill('SELECT ovstost AS c, name AS n FROM ovstost',L.ost):null,
+      hasTable('ovstist')&&has('ovstist','name')?fill('SELECT ovstist AS c, name AS n FROM ovstist',L.ist):null]);
     const hosp=str(L.user.location)||L.db;
     enterLive(`${hosp} · ${L.db} · ${L.engine}`);
     if(!hasSlot()) showToast('ฐานนี้ไม่มี opd_qs_slot — ใช้เลขคิว ovst.oqueue แทน',5000);
@@ -1880,9 +1892,11 @@ function main(){
       if(L.demo) demoTick();
       else{
         const day=L.day;
-        const vis=await keyset(c=>visitSql(day,c),r=>str(val(r,'vn'))||null,'visit วันนี้ (ovst)');
-        const slots=await loadSlots(day);
-        const dq=L.opt.stFilter?await loadDq(day,vis):new Map();
+        /* ทุกส่วนส่งพร้อมกัน · แผนกที่ถามคิวค้างใช้รายชื่อ visit รอบก่อน (รอบแรกต้องรอ visit ก่อน) */
+        const visP=loadVisits(day), slotsP=loadSlots(day);
+        const dqP=!L.opt.stFilter?Promise.resolve(new Map()):(L.rows&&L.rows.length&&!L.first)?loadDq(day,L.rows):visP.then(v=>loadDq(day,v));
+        visP.catch(()=>{}); slotsP.catch(()=>{}); dqP.catch(()=>{});
+        const [vis,slots,dq]=await Promise.all([visP,slotsP,dqP]);
         if(day!==L.day||L.mode!=='live') return;
         L.rows=vis; L.slots=slots; L.dq=dq;
       }
